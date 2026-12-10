@@ -25,6 +25,8 @@ const MESSAGES: Record<string, string> = {
   invalid_password: "Невірний пароль.",
   weak_password: "Пароль має містити щонайменше 8 символів.",
   not_found: "Не знайдено.",
+  already_enabled: "Двоетапна перевірка вже увімкнена.",
+  no_recovery_email: "Email для відновлення не налаштовано.",
 };
 
 export function errorText(e: unknown): string {
