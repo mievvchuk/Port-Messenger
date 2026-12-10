@@ -3,10 +3,11 @@ import type { MeResponse } from "@port/shared";
 import type { ChatMeta } from "../crypto/localVault.ts";
 import { ApiError, errorText } from "../api.ts";
 import { lookupUser } from "./keysApi.ts";
+import { membersLabel } from "./groups.ts";
 
 export function ChatList(props: {
   me: MeResponse; chats: ChatMeta[]; activeId?: string; online: boolean;
-  onOpen: (c: ChatMeta) => void; onLogout: () => void; onSettings: () => void;
+  onOpen: (c: ChatMeta) => void; onLogout: () => void; onSettings: () => void; onNewGroup: () => void;
 }) {
   const [phone, setPhone] = useState("");
   const [error, setError] = useState("");
@@ -41,14 +42,17 @@ export function ChatList(props: {
         <button disabled={!phone.trim()}>Почати</button>
       </form>
       {error && <p className="error pad">{error}</p>}
+      <button className="link new-group" onClick={props.onNewGroup}>＋ Нова група</button>
       <ul className="chat-list">
         {props.chats.map((c) => (
           <li key={c.id}>
             <button className={`chat-item ${c.id === props.activeId ? "active" : ""}`} onClick={() => props.onOpen(c)}>
-              <span className="avatar">{c.name.slice(0, 1).toUpperCase()}</span>
+              <span className={`avatar ${c.group ? "group-avatar" : ""}`}>{c.name.slice(0, 1).toUpperCase()}</span>
               <span className="chat-item-text">
                 <span>{c.name}</span>
-                <span className="small muted">{c.phone}</span>
+                <span className="small muted">
+                  {c.group ? (c.left ? "Ви вийшли з групи" : `Група · ${membersLabel(c.group.members.length)}`) : c.phone}
+                </span>
               </span>
               {!!c.unread && <span className="badge">{c.unread}</span>}
             </button>
