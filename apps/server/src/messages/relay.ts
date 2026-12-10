@@ -5,7 +5,10 @@ import { loadSession, type SessionInfo } from "../auth/sessions.ts";
 import type { Envelope } from "../generated/prisma/client.ts";
 
 const SEND_WINDOW_MS = 10_000;
+/** Frames (single sends or batches) per sender per window. */
 const SEND_MAX_PER_WINDOW = 30;
+/** Envelopes per sender per window (a group message to 49 people = 49 envelopes). */
+const ENVELOPES_MAX_PER_WINDOW = 300;
 const MAX_PENDING_PER_RECIPIENT = 1000;
 const ENVELOPE_TTL_MS = 30 * 24 * 3_600_000;
 
@@ -19,18 +22,31 @@ const toFrame = (e: Envelope): ServerFrame => ({
  */
 export async function relayRoutes(app: FastifyInstance, { db, allowedOrigins }: AppDeps) {
   const hub = app.hub;
-  const sendLog = new Map<string, number[]>();
+  /** Per sender: timestamps of frames and of envelopes within the window. */
+  const sendLog = new Map<string, { frames: number[]; envelopes: number[] }>();
 
-  function allowSend(userId: string): boolean {
+  function allowSend(userId: string, envelopes: number): boolean {
     const now = Date.now();
-    const recent = (sendLog.get(userId) ?? []).filter((t) => now - t < SEND_WINDOW_MS);
-    if (recent.length >= SEND_MAX_PER_WINDOW) {
-      sendLog.set(userId, recent);
-      return false;
-    }
-    recent.push(now);
-    sendLog.set(userId, recent);
+    const prev = sendLog.get(userId) ?? { frames: [], envelopes: [] };
+    const log = {
+      frames: prev.frames.filter((t) => now - t < SEND_WINDOW_MS),
+      envelopes: prev.envelopes.filter((t) => now - t < SEND_WINDOW_MS),
+    };
+    sendLog.set(userId, log);
+    if (log.frames.length >= SEND_MAX_PER_WINDOW || log.envelopes.length + envelopes > ENVELOPES_MAX_PER_WINDOW) return false;
+    log.frames.push(now);
+    for (let i = 0; i < envelopes; i++) log.envelopes.push(now);
     return true;
+  }
+
+  /** Stores one envelope and pushes it to the recipient; returns its id or an error code. */
+  async function deliver(from: string, to: string, type: number, body: string): Promise<{ id?: string; error?: string }> {
+    const recipient = await db.user.findUnique({ where: { id: to }, select: { id: true } });
+    if (!recipient) return { error: "unknown_recipient" };
+    if ((await db.envelope.count({ where: { recipientId: to } })) >= MAX_PENDING_PER_RECIPIENT) return { error: "recipient_full" };
+    const env = await db.envelope.create({ data: { senderId: from, recipientId: to, type, body } });
+    hub.push(to, toFrame(env));
+    return { id: env.id };
   }
 
   async function stillValid(s: SessionInfo): Promise<boolean> {
@@ -82,20 +98,19 @@ export async function relayRoutes(app: FastifyInstance, { db, allowedOrigins }: 
           await db.envelope.deleteMany({ where: { id: frame.id, recipientId: me } });
           return;
         }
-        if (!allowSend(me)) return reply({ t: "error", clientId: frame.clientId, error: "rate_limited" });
-        const recipient = await db.user.findUnique({ where: { id: frame.to }, select: { id: true } });
-        if (!recipient) return reply({ t: "error", clientId: frame.clientId, error: "unknown_recipient" });
-        if ((await db.envelope.count({ where: { recipientId: frame.to } })) >= MAX_PENDING_PER_RECIPIENT) {
-          return reply({ t: "error", clientId: frame.clientId, error: "recipient_full" });
+        if (frame.t === "send_batch") {
+          if (!allowSend(me, frame.items.length)) return reply({ t: "error", clientId: frame.clientId, error: "rate_limited" });
+          const results = [];
+          for (const item of frame.items) results.push({ to: item.to, ...(await deliver(me, item.to, item.type, item.body)) });
+          return reply({ t: "sent_batch", clientId: frame.clientId, results });
         }
-        const env = await db.envelope.create({
-          data: { senderId: me, recipientId: frame.to, type: frame.type, body: frame.body },
-        });
-        reply({ t: "sent", clientId: frame.clientId, id: env.id });
-        hub.push(frame.to, toFrame(env));
+        if (!allowSend(me, 1)) return reply({ t: "error", clientId: frame.clientId, error: "rate_limited" });
+        const r = await deliver(me, frame.to, frame.type, frame.body);
+        if (r.error) return reply({ t: "error", clientId: frame.clientId, error: r.error });
+        reply({ t: "sent", clientId: frame.clientId, id: r.id! });
       } catch (err) {
         app.log.error(err);
-        reply({ t: "error", clientId: frame.t === "send" ? frame.clientId : undefined, error: "internal" });
+        reply({ t: "error", clientId: frame.t === "ack" ? undefined : frame.clientId, error: "internal" });
       }
     });
   });
