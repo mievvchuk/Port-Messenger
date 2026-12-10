@@ -7,13 +7,26 @@ import { sha256 } from "./codes.ts";
 
 export const SESSION_COOKIE = "sid";
 const SESSION_TTL_MS = 30 * 24 * 3_600_000;
+/** A session waiting for the 2FA password is short-lived. */
+const PENDING_TTL_MS = 10 * 60_000;
 
 export async function createSession(db: Db, userId: string, twoFactorPending: boolean): Promise<string> {
   const token = randomBytes(32).toString("base64url");
   await db.session.create({
-    data: { tokenHash: sha256(token), userId, twoFactorPending, expiresAt: new Date(Date.now() + SESSION_TTL_MS) },
+    data: {
+      tokenHash: sha256(token), userId, twoFactorPending,
+      expiresAt: new Date(Date.now() + (twoFactorPending ? PENDING_TTL_MS : SESSION_TTL_MS)),
+    },
   });
   return token;
+}
+
+/** Turns a 2FA-pending session into a full one with the normal lifetime. */
+export async function completeTwoFactor(db: Db, sessionId: string) {
+  await db.session.update({
+    where: { id: sessionId },
+    data: { twoFactorPending: false, expiresAt: new Date(Date.now() + SESSION_TTL_MS) },
+  });
 }
 
 export function setSessionCookie(reply: FastifyReply, token: string) {

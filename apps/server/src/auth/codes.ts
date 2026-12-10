@@ -28,19 +28,26 @@ export async function issueCode(db: Db, target: string, purpose: CodePurpose): P
   return code;
 }
 
-/** Checks the latest code. Wrong guesses burn attempts; success consumes all codes for the target. */
+/**
+ * Checks the latest code. Each guess atomically reserves one of MAX_ATTEMPTS before comparing,
+ * so parallel guesses cannot exceed the limit; a correct code is consumed exactly once.
+ */
 export async function verifyCode(db: Db, target: string, purpose: CodePurpose, code: string): Promise<boolean> {
   const row = await db.verificationCode.findFirst({
     where: { target, purpose },
     orderBy: { createdAt: "desc" },
   });
-  if (!row || row.expiresAt.getTime() < Date.now() || row.attempts >= MAX_ATTEMPTS) return false;
+  if (!row || row.expiresAt.getTime() < Date.now()) return false;
 
-  const ok = timingSafeEqual(Buffer.from(row.codeHash), Buffer.from(sha256(code)));
-  if (!ok) {
-    await db.verificationCode.update({ where: { id: row.id }, data: { attempts: { increment: 1 } } });
-    return false;
-  }
+  const reserved = await db.verificationCode.updateMany({
+    where: { id: row.id, attempts: { lt: MAX_ATTEMPTS } },
+    data: { attempts: { increment: 1 } },
+  });
+  if (reserved.count === 0) return false;
+  if (!timingSafeEqual(Buffer.from(row.codeHash), Buffer.from(sha256(code)))) return false;
+
+  const consumed = await db.verificationCode.deleteMany({ where: { id: row.id } });
+  if (consumed.count === 0) return false;
   await db.verificationCode.deleteMany({ where: { target, purpose } });
   return true;
 }
