@@ -5,12 +5,17 @@ import { PhoneScreen } from "./auth/PhoneScreen.tsx";
 import { CodeScreen } from "./auth/CodeScreen.tsx";
 import { NameScreen } from "./auth/NameScreen.tsx";
 import { Messenger } from "./chat/Messenger.tsx";
+import { PasswordScreen } from "./auth/PasswordScreen.tsx";
+import { ResetPasswordScreen } from "./auth/ResetPasswordScreen.tsx";
+import { SecuritySettings } from "./settings/SecuritySettings.tsx";
 
 type View =
   | { name: "loading" }
   | { name: "phone" }
   | { name: "code"; phone: string }
   | { name: "password" }
+  | { name: "reset" }
+  | { name: "settings"; me: MeResponse }
   | { name: "profile" }
   | { name: "main"; me: MeResponse };
 
@@ -51,13 +56,31 @@ export function App() {
         </main>
       );
     case "password":
-      return <main className="center"><p className="muted">Потрібен пароль 2FA.</p></main>;
+      return (
+        <main className="center">
+          <PasswordScreen onDone={refresh} onForgot={() => setView({ name: "reset" })} onCancel={logout} />
+        </main>
+      );
+    case "reset":
+      return (
+        <main className="center">
+          <ResetPasswordScreen onDone={refresh} onBack={() => setView({ name: "password" })} />
+        </main>
+      );
+    case "settings":
+      return (
+        <SecuritySettings
+          me={view.me}
+          onChanged={(me) => setView({ name: "settings", me })}
+          onClose={() => setView({ name: "main", me: view.me })}
+        />
+      );
     case "profile":
       return <main className="center"><NameScreen onDone={(me) => setView({ name: "main", me })} /></main>;
     case "main":
       return (
         <Messenger
-          me={view.me} onLogout={logout} onSettings={() => {}}
+          me={view.me} onLogout={logout} onSettings={() => setView({ name: "settings", me: view.me })}
           onSessionLost={() => setView({ name: "phone" })}
         />
       );

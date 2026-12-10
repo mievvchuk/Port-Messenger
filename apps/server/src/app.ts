@@ -6,6 +6,7 @@ import type { Db } from "./db.ts";
 import type { EmailProvider, SmsProvider } from "./providers.ts";
 import { registerErrorHandler } from "./http.ts";
 import { authRoutes } from "./auth/routes.ts";
+import { twoFactorRoutes } from "./auth/twoFactor.ts";
 import { keyRoutes } from "./keys/routes.ts";
 import { userRoutes } from "./users/routes.ts";
 import { relayRoutes } from "./messages/relay.ts";
@@ -25,6 +26,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   app.get("/api/health", async () => ({ ok: true as const }));
   await authRoutes(app, deps);
+  await twoFactorRoutes(app, deps);
   await keyRoutes(app, deps);
   await userRoutes(app, deps);
   await relayRoutes(app, deps);

@@ -56,3 +56,14 @@ export type ServerFrame =
   | { t: "sent"; clientId: string; id: string }
   | { t: "msg"; id: string; from: string; type: number; body: string; createdAt: string }
   | { t: "error"; clientId?: string; error: string };
+
+// ---- Two-factor authentication ----
+export const PASSWORD_MIN = 8;
+const Email = z.email().max(254);
+export const EmailBody = z.object({ email: Email });
+export const EnableTwoFactorBody = z.object({ password: z.string().max(256), email: Email, emailCode: z.string().regex(/^\d{6}$/) });
+export const PasswordBody = z.object({ password: z.string().max(256) });
+export const ChangeEmailBody = EnableTwoFactorBody;
+export const ResetConfirmBody = z.object({ code: z.string().regex(/^\d{6}$/), newPassword: z.string().max(256) });
+export const ResetRequestResponse = z.object({ emailHint: z.string() });
+export type ResetRequestResponse = z.infer<typeof ResetRequestResponse>;
