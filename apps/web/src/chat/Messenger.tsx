@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MeResponse, ServerFrame } from "@port/shared";
 import { SignalStore } from "../crypto/store.ts";
-import { MSG_RESET, SignalClient } from "../crypto/signal.ts";
+import { SignalClient } from "../crypto/signal.ts";
+import { createInbox } from "./inbox.ts";
 import { LocalVault, type ChatMeta, type StoredMessage } from "../crypto/localVault.ts";
 import { errorText } from "../api.ts";
 import { ChatSocket } from "./socket.ts";
@@ -45,41 +46,31 @@ export function Messenger(props: { me: MeResponse; onLogout: () => void; onSetti
         await vault.upsertChat(chat);
         return chat;
       };
-      const systemNote = async (chatId: string, text: string) => {
-        await vault.save({ id: crypto.randomUUID(), chatId, from: "system", text, at: Date.now() });
-      };
-
       signal.onIdentityChanged(async (userId) => {
         const chat = await ensureChat(userId);
         await vault.upsertChat({ ...chat, keyChanged: true });
-        await systemNote(userId, "Ключ безпеки співрозмовника змінився (новий пристрій або перевстановлення). Якщо ви цього не очікували — переконайтеся, що це справді він.");
+        await vault.save({
+          id: crypto.randomUUID(), chatId: userId, from: "system", at: Date.now(),
+          text: "Ключ безпеки співрозмовника змінився (новий пристрій або перевстановлення). Якщо ви цього не очікували — переконайтеся, що це справді він.",
+        });
       });
 
-      const handleIncoming = async (f: Extract<ServerFrame, { t: "msg" }>) => {
-        if (await vault.has(f.id)) return socket?.send({ t: "ack", id: f.id });
-        const chat = await ensureChat(f.from);
-        if (f.type === MSG_RESET) {
-          await signal.resetSession(f.from);
-          await systemNote(f.from, "Співрозмовник не зміг розшифрувати ваше останнє повідомлення. Захищений канал оновлено — надішліть його ще раз.");
-        } else {
-          try {
-            const text = await signal.decryptFrom(f.from, f.type, f.body);
-            await vault.save({ id: f.id, chatId: f.from, from: f.from, text, at: Date.parse(f.createdAt) });
-          } catch {
-            await vault.save({ id: f.id, chatId: f.from, from: "system", text: "Не вдалося розшифрувати повідомлення.", at: Date.parse(f.createdAt) });
-            socket?.send({ t: "send", to: f.from, type: MSG_RESET, body: "AA==", clientId: crypto.randomUUID() });
-          }
-        }
-        const fresh = (await vault.getChat(f.from)) ?? chat;
-        await vault.upsertChat({ ...fresh, lastAt: Date.now(), unread: activeRef.current === f.from ? 0 : (fresh.unread ?? 0) + 1 });
-        socket?.send({ t: "ack", id: f.id });
-        await refreshChats(vault);
-        await refreshMessages(vault, f.from);
-      };
+      const inbox = createInbox({
+        lockName: `inbox-${me.id}`,
+        signal, vault,
+        send: (f) => socket?.send(f),
+        ensureChat,
+        activeChat: () => activeRef.current,
+        onChanged: (chatId) => {
+          void refreshChats(vault);
+          void refreshMessages(vault, chatId);
+        },
+      });
 
       const pendingSends = new Map<string, StoredMessage>();
       const onFrame = (f: ServerFrame) => {
-        if (f.t === "msg") void handleIncoming(f);
+        if (f.t === "msg") void inbox.handle(f);
+        else if (f.t === "ready") void signal.ensureKeys().catch(() => {}); // top up one-time prekeys
         else if (f.t === "sent" || f.t === "error") {
           const m = f.clientId ? pendingSends.get(f.clientId) : undefined;
           if (!m) return;

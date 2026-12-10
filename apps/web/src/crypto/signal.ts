@@ -4,6 +4,7 @@ import {
 import type { Bundle, KeysUpload, PreKey } from "@port/shared";
 import { b64ToBuf, bufToB64 } from "./encoding.ts";
 import type { SignalStore } from "./store.ts";
+import { withLock } from "./locks.ts";
 
 export interface KeysApi {
   uploadKeys(k: KeysUpload): Promise<void>;
@@ -22,7 +23,6 @@ export const MSG_RESET = 0;
 
 export class SignalClient {
   private listeners = new Set<(userId: string) => void>();
-  private locks = new Map<string, Promise<unknown>>();
 
   constructor(private store: SignalStore, private api: KeysApi) {
     store.onIdentityChange = (userId) => this.listeners.forEach((l) => l(userId));
@@ -75,12 +75,9 @@ export class SignalClient {
     return out;
   }
 
-  /** Serializes operations per peer so ratchet state is never updated concurrently. */
+  /** Serializes operations per peer (across tabs) so ratchet state is never updated concurrently. */
   private withLock<T>(userId: string, fn: () => Promise<T>): Promise<T> {
-    const prev = this.locks.get(userId) ?? Promise.resolve();
-    const next = prev.catch(() => {}).then(fn);
-    this.locks.set(userId, next);
-    return next;
+    return withLock(`${this.store.name}:peer:${userId}`, fn);
   }
 
   encryptFor(userId: string, plaintext: string): Promise<{ type: number; body: string }> {

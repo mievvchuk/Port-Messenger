@@ -1,6 +1,7 @@
 import { openDB, type IDBPDatabase } from "idb";
 import type { KeyPairType, SessionRecordType, StorageType } from "@privacyresearch/libsignal-protocol-typescript";
 import { sameBytes } from "./encoding.ts";
+import { withLock } from "./locks.ts";
 
 const STORES = ["kv", "preKeys", "signedPreKeys", "sessions", "identities"] as const;
 
@@ -13,9 +14,8 @@ export class SignalStore implements StorageType {
   onIdentityChange: (encodedAddress: string) => void = () => {};
 
   private static instances = new Map<string, Promise<SignalStore>>();
-  private exclusive: Promise<unknown> = Promise.resolve();
 
-  private constructor(private db: IDBPDatabase) {}
+  private constructor(private db: IDBPDatabase, readonly name: string) {}
 
   /** One store instance per database, so every client in this tab shares the same locks. */
   static open(name: string): Promise<SignalStore> {
@@ -25,17 +25,15 @@ export class SignalStore implements StorageType {
         upgrade(d) {
           for (const s of STORES) d.createObjectStore(s);
         },
-      }).then((db) => new SignalStore(db));
+      }).then((db) => new SignalStore(db, name));
       SignalStore.instances.set(name, p);
     }
     return p;
   }
 
-  /** Runs fn after every previously queued exclusive operation on this store. */
+  /** Runs fn exclusively for this store, across all tabs when Web Locks are available. */
   runExclusive<T>(fn: () => Promise<T>): Promise<T> {
-    const next = this.exclusive.catch(() => {}).then(fn);
-    this.exclusive = next;
-    return next;
+    return withLock(`${this.name}:keys`, fn);
   }
 
   getKv<T>(key: string): Promise<T | undefined> {
