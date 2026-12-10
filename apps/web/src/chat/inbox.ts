@@ -77,7 +77,7 @@ export function createInbox(d: InboxDeps) {
     if (f.type === MSG_RESET) {
       const chat = await d.ensureChat(f.from);
       await d.signal.resetSession(f.from);
-      await systemNote(d.vault, f.from, "Співрозмовник не зміг розшифрувати ваше останнє повідомлення. Захищений канал оновлено — надішліть його ще раз.");
+      await systemNote(d.vault, f.from, "Співрозмовник не зміг розшифрувати ваше останнє повідомлення. Захищений канал оновлено, надішліть його ще раз.");
       await bump(chat);
       changed = chat.id;
     } else {

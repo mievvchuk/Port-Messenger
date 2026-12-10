@@ -23,7 +23,7 @@ export function PhoneScreen({ onSent }: { onSent: (phone: string) => void }) {
   return (
     <form className="card" onSubmit={submit}>
       <h1>Port Messenger</h1>
-      <p className="muted">Введіть номер телефону — ми надішлемо код підтвердження.</p>
+      <p className="muted">Введіть номер телефону, і ми надішлемо код підтвердження.</p>
       <input
         type="tel" autoFocus autoComplete="tel" value={phone}
         onChange={(e) => setPhone(e.target.value)} aria-label="Номер телефону"

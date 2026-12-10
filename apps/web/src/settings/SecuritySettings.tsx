@@ -76,7 +76,7 @@ export function SecuritySettings(props: { me: MeResponse; onChanged: (me: MeResp
         </p>
         <p className="muted small">
           Після коду з SMS буде потрібен ще й пароль. Якщо ви забудете пароль, його можна скинути через email.
-          Повідомлення зашифровані на пристроях — ні email, ні сервер не дають доступу до вашої переписки.
+          Повідомлення зашифровані на пристроях: ні email, ні сервер не дають доступу до вашої переписки.
         </p>
         {info && <p className="ok">{info}</p>}
 
@@ -118,7 +118,7 @@ export function SecuritySettings(props: { me: MeResponse; onChanged: (me: MeResp
             <button type="button" className="link" onClick={() => reset("idle")}>Скасувати</button>
           </form>
         )}
-        <button type="button" className="link" onClick={props.onClose}>← До чатів</button>
+        <button type="button" className="link" onClick={props.onClose}>Повернутися до чатів</button>
       </section>
     </main>
   );

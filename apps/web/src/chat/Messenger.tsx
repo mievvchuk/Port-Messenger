@@ -64,7 +64,7 @@ export function Messenger(props: { me: MeResponse; onLogout: () => void; onSetti
         if (chat) await vault.upsertChat({ ...chat, keyChanged: true });
         await vault.save({
           id: crypto.randomUUID(), chatId: userId, from: "system", at: Date.now(),
-          text: "Ключ безпеки співрозмовника змінився (новий пристрій або перевстановлення). Якщо ви цього не очікували — переконайтеся, що це справді він.",
+          text: "Ключ безпеки співрозмовника змінився (новий пристрій або перевстановлення). Якщо ви цього не очікували, переконайтеся, що це справді він.",
         });
         await refreshChats(vault);
       });
@@ -190,11 +190,11 @@ export function Messenger(props: { me: MeResponse; onLogout: () => void; onSetti
   }
 
   if (setupError) return <main className="center"><p className="error">{setupError}</p></main>;
-  if (!engine) return <main className="center"><p className="muted">Готуємо ключі шифрування…</p></main>;
+  if (!engine) return <main className="center"><p className="muted">Готуємо ключі шифрування</p></main>;
 
   const activeChat = chats.find((c) => c.id === active);
   return (
-    <div className={`messenger ${active || creatingGroup ? "has-active" : ""}`}>
+    <div className="app" data-view={active || creatingGroup ? "chat" : "list"}>
       <ChatList
         me={me} chats={chats} activeId={active} online={online}
         onOpen={openChat} onLogout={props.onLogout} onSettings={props.onSettings}
@@ -212,9 +212,9 @@ export function Messenger(props: { me: MeResponse; onLogout: () => void; onSetti
           onLeave={() => changeGroup((g) => ({ members: g.members.filter((m) => m.id !== me.id) }))}
         />
       ) : (
-        <section className="chat-empty muted">
-          <p>Оберіть чат або почніть новий за номером телефону.</p>
-          <p className="small">Повідомлення шифруються на вашому пристрої. Сервер їх не бачить.</p>
+        <section className="chat chat-empty">
+          <h2>Оберіть розмову</h2>
+          <p>Або натисніть «Написати» і введіть номер. Усе, що ви напишете, шифрується ще на вашому пристрої.</p>
         </section>
       )}
     </div>
