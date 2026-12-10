@@ -1,4 +1,5 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import { createHash } from "node:crypto";
 import { ZodError, type ZodType } from "zod";
 
 export class HttpError extends Error {
@@ -29,3 +30,9 @@ export function registerErrorHandler(app: FastifyInstance) {
     return reply.code(500).send({ error: "internal" });
   });
 }
+
+/** Rate-limit key: the session (hashed) when present, otherwise the client IP. */
+export const bySession = (req: FastifyRequest) => {
+  const sid = req.cookies?.sid;
+  return sid ? "s:" + createHash("sha256").update(sid).digest("hex") : "ip:" + req.ip;
+};

@@ -5,6 +5,7 @@ import websocket from "@fastify/websocket";
 import type { Db } from "./db.ts";
 import type { EmailProvider, SmsProvider } from "./providers.ts";
 import { registerErrorHandler } from "./http.ts";
+import { SocketHub } from "./messages/hub.ts";
 import { authRoutes } from "./auth/routes.ts";
 import { twoFactorRoutes } from "./auth/twoFactor.ts";
 import { keyRoutes } from "./keys/routes.ts";
@@ -15,10 +16,24 @@ export interface AppDeps {
   db: Db;
   sms: SmsProvider;
   email: EmailProvider;
+  /** Fastify trustProxy: false (default), a hop count, or trusted proxy addresses. Never `true`. */
+  trustProxy?: false | number | string;
+  /** Browser origins allowed to open the WebSocket. */
+  allowedOrigins: string[];
+  /** Per-IP requests per minute on code endpoints (default 30). */
+  authRateLimit?: number;
 }
 
-export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
-  const app = Fastify({ logger: false, trustProxy: true });
+export const DEV_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173", "http://[::1]:5173"];
+
+export async function buildApp(input: Omit<AppDeps, "allowedOrigins"> & { allowedOrigins?: string[] }): Promise<FastifyInstance> {
+  const deps: AppDeps = { ...input, allowedOrigins: input.allowedOrigins ?? DEV_ORIGINS };
+  const tp = deps.trustProxy ?? false;
+  const app = Fastify({
+    logger: false,
+    trustProxy: typeof tp === "number" ? (_addr: string, hop: number) => hop < tp : tp,
+  });
+  app.decorate("hub", new SocketHub());
   registerErrorHandler(app);
   await app.register(cookie);
   await app.register(rateLimit, { global: false });

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import WebSocket from "ws";
+import { connect as wsConnect } from "./ws.ts";
 import { login, makeApp } from "./helpers.ts";
 
 const { app, db, sms } = await makeApp();
@@ -10,29 +10,7 @@ beforeAll(async () => {
 });
 afterAll(() => app.close());
 
-type Msg = Record<string, unknown>;
-
-function connect(cookie?: string) {
-  const ws = new WebSocket(`${base}/ws`, { headers: cookie ? { cookie } : {} });
-  const inbox: Msg[] = [];
-  const waiters: ((m: Msg) => void)[] = [];
-  ws.on("message", (d) => {
-    const m = JSON.parse(String(d));
-    const w = waiters.shift();
-    if (w) w(m);
-    else inbox.push(m);
-  });
-  const next = () =>
-    new Promise<Msg>((resolve, reject) => {
-      const m = inbox.shift();
-      if (m) return resolve(m);
-      waiters.push(resolve);
-      setTimeout(() => reject(new Error("timeout waiting for ws message")), 3000);
-    });
-  const open = new Promise<void>((r) => ws.once("open", () => r()));
-  const closed = new Promise<number>((r) => ws.once("close", (code) => r(code)));
-  return { ws, next, open, closed, send: (m: Msg) => ws.send(JSON.stringify(m)) };
-}
+const connect = (cookie?: string) => wsConnect(base, cookie);
 
 async function user() {
   const u = await login(app, sms);

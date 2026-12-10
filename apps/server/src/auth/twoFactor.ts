@@ -9,7 +9,7 @@ import type { Db } from "../db.ts";
 import type { User } from "../generated/prisma/client.ts";
 import { HttpError, badRequest, forbidden, parse, tooMany } from "../http.ts";
 import { issueCode, verifyCode } from "./codes.ts";
-import { requireAuth, requirePending } from "./sessions.ts";
+import { completeTwoFactor, requireAuth, requirePending } from "./sessions.ts";
 import { toMe } from "./routes.ts";
 
 const MAX_PASSWORD_ATTEMPTS = 5;
@@ -30,21 +30,33 @@ export function emailHint(email: string): string {
   return `${local.slice(0, 1)}***@${domain}`;
 }
 
-/** Verifies the 2FA password with lockout after repeated failures. */
-async function checkPassword(db: Db, user: User, password: string): Promise<boolean> {
-  if (user.passwordLockedUntil && user.passwordLockedUntil.getTime() > Date.now()) throw tooMany();
-  if (!user.passwordHash) return false;
-  if (await verify(user.passwordHash, password)) {
-    if (user.passwordAttempts > 0) await db.user.update({ where: { id: user.id }, data: { passwordAttempts: 0 } });
+/**
+ * Verifies the 2FA password with lockout. Each attempt atomically reserves one of
+ * MAX_PASSWORD_ATTEMPTS before the (slow) Argon2 check, so parallel guesses cannot bypass it.
+ */
+async function checkPassword(db: Db, userId: string, password: string): Promise<boolean> {
+  const now = new Date();
+  const reserved = await db.user.updateMany({
+    where: {
+      id: userId,
+      passwordAttempts: { lt: MAX_PASSWORD_ATTEMPTS },
+      OR: [{ passwordLockedUntil: null }, { passwordLockedUntil: { lt: now } }],
+    },
+    data: { passwordAttempts: { increment: 1 } },
+  });
+  if (reserved.count === 0) throw tooMany();
+
+  const user = await db.user.findUniqueOrThrow({ where: { id: userId } });
+  if (user.passwordHash && (await verify(user.passwordHash, password))) {
+    await db.user.update({ where: { id: userId }, data: { passwordAttempts: 0, passwordLockedUntil: null } });
     return true;
   }
-  const attempts = user.passwordAttempts + 1;
-  await db.user.update({
-    where: { id: user.id },
-    data: attempts >= MAX_PASSWORD_ATTEMPTS
-      ? { passwordAttempts: 0, passwordLockedUntil: new Date(Date.now() + LOCK_MS) }
-      : { passwordAttempts: attempts },
-  });
+  if (user.passwordAttempts >= MAX_PASSWORD_ATTEMPTS) {
+    await db.user.update({
+      where: { id: userId },
+      data: { passwordAttempts: 0, passwordLockedUntil: new Date(Date.now() + LOCK_MS) },
+    });
+  }
   return false;
 }
 
@@ -78,7 +90,7 @@ export async function twoFactorRoutes(app: FastifyInstance, { db, email }: AppDe
   app.post("/api/2fa/disable", { preHandler: auth }, async (req, reply) => {
     const { password } = parse(PasswordBody, req.body);
     const user = req.session!.user;
-    if (!(await checkPassword(db, user, password))) throw forbidden("invalid_password");
+    if (!(await checkPassword(db, user.id, password))) throw forbidden("invalid_password");
     await db.user.update({
       where: { id: user.id },
       data: { passwordHash: null, recoveryEmail: null, recoveryEmailVerified: false, passwordAttempts: 0, passwordLockedUntil: null },
@@ -89,7 +101,7 @@ export async function twoFactorRoutes(app: FastifyInstance, { db, email }: AppDe
   app.post("/api/2fa/change-email", { preHandler: auth }, async (req) => {
     const body = parse(ChangeEmailBody, req.body);
     const user = req.session!.user;
-    if (!(await checkPassword(db, user, body.password))) throw forbidden("invalid_password");
+    if (!(await checkPassword(db, user.id, body.password))) throw forbidden("invalid_password");
     const addr = normEmail(body.email);
     if (!(await verifyCode(db, addr, "email_verify", body.emailCode))) throw badRequest("invalid_code");
     return toMe(await db.user.update({ where: { id: user.id }, data: { recoveryEmail: addr, recoveryEmailVerified: true } }));
@@ -99,8 +111,8 @@ export async function twoFactorRoutes(app: FastifyInstance, { db, email }: AppDe
   app.post("/api/2fa/verify", { preHandler: pending, config: limited }, async (req, reply) => {
     const { password } = parse(PasswordBody, req.body);
     const { user, sessionId } = req.session!;
-    if (!(await checkPassword(db, user, password))) throw badRequest("invalid_password");
-    await db.session.update({ where: { id: sessionId }, data: { twoFactorPending: false } });
+    if (!(await checkPassword(db, user.id, password))) throw badRequest("invalid_password");
+    await completeTwoFactor(db, sessionId);
     return reply.code(204).send();
   });
 
@@ -119,14 +131,16 @@ export async function twoFactorRoutes(app: FastifyInstance, { db, email }: AppDe
     if (!user.recoveryEmail || !(await verifyCode(db, user.recoveryEmail, "password_reset", body.code))) {
       throw badRequest("invalid_code");
     }
+    const others = await db.session.findMany({ where: { userId: user.id, id: { not: sessionId } }, select: { id: true } });
     await db.$transaction([
       db.user.update({
         where: { id: user.id },
         data: { passwordHash: await hashPassword(body.newPassword), passwordAttempts: 0, passwordLockedUntil: null },
       }),
-      db.session.deleteMany({ where: { userId: user.id, id: { not: sessionId } } }),
-      db.session.update({ where: { id: sessionId }, data: { twoFactorPending: false } }),
+      db.session.deleteMany({ where: { id: { in: others.map((o) => o.id) } } }),
     ]);
+    await completeTwoFactor(db, sessionId);
+    app.hub.closeSessions(others.map((o) => o.id));
     return reply.code(204).send();
   });
 }

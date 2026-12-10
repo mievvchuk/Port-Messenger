@@ -2,11 +2,11 @@ import { buildApp } from "../src/app.ts";
 import { createDb } from "../src/db.ts";
 import { FakeProvider } from "../src/providers.ts";
 
-export async function makeApp() {
+export async function makeApp(opts: { authRateLimit?: number } = {}) {
   const db = createDb("file:./test.db");
   const sms = new FakeProvider();
   const email = new FakeProvider();
-  const app = await buildApp({ db, sms, email });
+  const app = await buildApp({ db, sms, email, ...opts });
   return { app, db, sms, email };
 }
 
