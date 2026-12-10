@@ -20,3 +20,39 @@ export const MeResponse = z.object({
 export type MeResponse = z.infer<typeof MeResponse>;
 
 export type ApiError = { error: string };
+
+// ---- Signal keys (all binary values are base64) ----
+const B64 = z.string().min(1).max(512).regex(/^[A-Za-z0-9+/]+=*$/);
+export const PreKey = z.object({ keyId: z.number().int().nonnegative(), publicKey: B64 });
+export type PreKey = z.infer<typeof PreKey>;
+export const SignedPreKey = PreKey.extend({ signature: B64 });
+export const KeysUpload = z.object({
+  registrationId: z.number().int().positive(),
+  identityKey: B64,
+  signedPreKey: SignedPreKey,
+  preKeys: z.array(PreKey).max(200),
+});
+export type KeysUpload = z.infer<typeof KeysUpload>;
+export const PreKeysUpload = z.object({ preKeys: z.array(PreKey).min(1).max(200) });
+export const Bundle = z.object({
+  registrationId: z.number(),
+  identityKey: z.string(),
+  signedPreKey: SignedPreKey,
+  preKey: PreKey.optional(),
+});
+export type Bundle = z.infer<typeof Bundle>;
+
+export const PublicUser = z.object({ id: z.string(), phone: z.string(), displayName: z.string().nullable() });
+export type PublicUser = z.infer<typeof PublicUser>;
+
+// ---- WebSocket frames ----
+export const ClientFrame = z.discriminatedUnion("t", [
+  z.object({ t: z.literal("send"), to: z.string().max(64), type: z.number().int(), body: z.string().min(1).max(65536), clientId: z.string().max(64) }),
+  z.object({ t: z.literal("ack"), id: z.string().max(64) }),
+]);
+export type ClientFrame = z.infer<typeof ClientFrame>;
+export type ServerFrame =
+  | { t: "ready" }
+  | { t: "sent"; clientId: string; id: string }
+  | { t: "msg"; id: string; from: string; type: number; body: string; createdAt: string }
+  | { t: "error"; clientId?: string; error: string };
