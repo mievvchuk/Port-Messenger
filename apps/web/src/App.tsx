@@ -4,6 +4,7 @@ import { api, ApiError } from "./api.ts";
 import { PhoneScreen } from "./auth/PhoneScreen.tsx";
 import { CodeScreen } from "./auth/CodeScreen.tsx";
 import { NameScreen } from "./auth/NameScreen.tsx";
+import { Messenger } from "./chat/Messenger.tsx";
 
 type View =
   | { name: "loading" }
@@ -55,11 +56,10 @@ export function App() {
       return <main className="center"><NameScreen onDone={(me) => setView({ name: "main", me })} /></main>;
     case "main":
       return (
-        <main className="center">
-          <h1>Вітаємо, {view.me.displayName}!</h1>
-          <p className="muted">Чати з'являться в наступній версії.</p>
-          <button onClick={logout}>Вийти</button>
-        </main>
+        <Messenger
+          me={view.me} onLogout={logout} onSettings={() => {}}
+          onSessionLost={() => setView({ name: "phone" })}
+        />
       );
   }
 }
