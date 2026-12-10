@@ -1,0 +1,1 @@
+{ "extends": "../../tsconfig.base.json", "compilerOptions": { "baseUrl": ".", "paths": { "@port/shared": ["../../packages/shared/src/index.ts"] }, "jsx": "react-jsx", "lib": ["ES2023", "DOM", "DOM.Iterable"] }, "include": ["src", "test", "vite.config.ts", "vitest.config.ts"] }
