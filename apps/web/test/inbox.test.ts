@@ -26,7 +26,7 @@ test("the same envelope delivered twice at once keeps the plaintext and sends no
   const vault = await LocalVault.open(`in-vault-${tag}`);
   const sent: ClientFrame[] = [];
   const inbox = createInbox({
-    lockName: `inbox-bob-${tag}`, signal: bob, vault, send: (f) => sent.push(f),
+    lockName: `inbox-bob-${tag}`, myId: "bob", signal: bob, vault, send: (f) => sent.push(f),
     ensureChat: async (id) => ({ id, name: id, phone: "", lastAt: 0 }),
     activeChat: () => undefined, onChanged: () => {},
   });

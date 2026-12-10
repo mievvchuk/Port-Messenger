@@ -1,4 +1,5 @@
 import { openDB, type IDBPDatabase } from "idb";
+import type { GroupState } from "../chat/groups.ts";
 
 export interface StoredMessage {
   id: string;
@@ -7,7 +8,7 @@ export interface StoredMessage {
   from: string;
   text: string;
   at: number;
-  status?: "sending" | "sent" | "failed";
+  status?: "sending" | "sent" | "partial" | "failed";
 }
 
 export interface ChatMeta {
@@ -17,6 +18,10 @@ export interface ChatMeta {
   lastAt: number;
   unread?: number;
   keyChanged?: boolean;
+  /** Present for group chats (id = "g:<groupId>"). */
+  group?: GroupState;
+  /** True when I am no longer a member of this group. */
+  left?: boolean;
 }
 
 interface Row { id: string; chatId: string; at: number; iv: Uint8Array<ArrayBuffer>; data: ArrayBuffer }

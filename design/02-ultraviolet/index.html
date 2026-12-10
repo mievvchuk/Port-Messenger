@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Port, варіант 2: Фокус</title>
+<meta name="description" content="Дизайн-варіант месенджера Port: одна колонка, одна дія за раз, нічний режим.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600&family=Onest:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body data-view="list" data-group="yes">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12h13M12 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5M15.5 5.6a3 3 0 0 1 0 5.8M17.5 14.4c1.6.6 2.7 2.2 3 4.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+</svg>
+
+<div class="column">
+  <section class="screen screen-list" aria-label="Чати">
+    <header class="top">
+      <h1 class="screen-title">чати</h1>
+      <button class="icon-btn" type="button" aria-label="Налаштування"><svg width="22" height="22"><use href="#i-gear"/></svg></button>
+    </header>
+
+    <form class="to" onsubmit="return false">
+      <label for="to">Кому написати?</label>
+      <div class="to-field">
+        <input id="to" type="tel" inputmode="tel" placeholder="+380 або ім'я">
+        <button class="btn btn-primary" type="submit">Написати</button>
+      </div>
+    </form>
+
+    <div class="offline" role="status">
+      <p>Немає зв'язку з сервером. Ваші повідомлення почекають на пристрої й підуть самі.</p>
+      <button class="btn btn-line" type="button" data-retry>Спробувати знову</button>
+    </div>
+
+    <ul class="rows">
+      <li><a href="#" class="row" data-chat-id="alisa">
+        <span class="avatar" aria-hidden="true">А</span>
+        <span class="row-main"><span class="row-name">Аліса</span><span class="row-preview">Зараз надішлю, вони чудові.</span></span>
+        <span class="row-side"><time>17:42</time><span class="unread" data-f="unread" aria-label="2 непрочитані">2</span></span>
+      </a></li>
+      <li><a href="#" class="row" data-chat-id="group">
+        <span class="avatar avatar-group" aria-hidden="true">Т</span>
+        <span class="row-main"><span class="row-name">Тестова група</span><span class="row-preview">Аліса: Підходить. Візьму термос з чаєм.</span></span>
+        <span class="row-side"><time>18:09</time></span>
+      </a></li>
+      <li><a href="#" class="row" data-chat-id="bob">
+        <span class="avatar" aria-hidden="true">Б</span>
+        <span class="row-main"><span class="row-name">Боб</span><span class="row-preview">Нема за що. Пиши, якщо знову зависне.</span></span>
+        <span class="row-side"><time>16:20</time></span>
+      </a></li>
+      <li><a href="#" class="row" data-chat-id="family">
+        <span class="avatar avatar-group" aria-hidden="true">С</span>
+        <span class="row-main"><span class="row-name">Сім'я</span><span class="row-preview">Оксана: Пам'ятаю, я привезу пиріг.</span></span>
+        <span class="row-side"><time>вчора</time></span>
+      </a></li>
+      <li><a href="#" class="row" data-chat-id="oksana">
+        <span class="avatar" aria-hidden="true">О</span>
+        <span class="row-main"><span class="row-name">Оксана</span><span class="row-preview">Скинь, будь ласка, адресу ще раз.</span></span>
+        <span class="row-side"><time>пн</time></span>
+      </a></li>
+    </ul>
+    <button class="btn btn-line new-group" type="button"><svg width="18" height="18" aria-hidden="true"><use href="#i-people"/></svg>Створити групу</button>
+
+    <ul class="skeleton" aria-label="Завантажуємо чати"><li></li><li></li><li></li></ul>
+    <div class="empty">
+      <h2>тут поки тихо</h2>
+      <p>Впишіть номер телефону вгорі, і розмова з'явиться тут.</p>
+    </div>
+  </section>
+
+  <section class="screen screen-chat" aria-label="Розмова">
+    <header class="top">
+      <button class="icon-btn" type="button" data-back aria-label="До списку чатів"><svg width="24" height="24"><use href="#i-back"/></svg></button>
+      <div class="chat-id">
+        <h2 data-chat-title>Тестова група</h2>
+        <p><span data-chat-sub>3 учасники</span></p>
+      </div>
+      <button class="icon-btn group-only" type="button" aria-label="Учасники групи"><svg width="22" height="22"><use href="#i-people"/></svg></button>
+    </header>
+
+    <ol class="thread" data-thread data-chat="group">
+      <li class="note">Аліса створила групу «Тестова група»</li>
+      <li class="msg in"><span class="sender">Аліса</span><p>Привіт усім! Тут будемо домовлятися про суботу.</p><time>18:02</time></li>
+      <li class="msg in"><span class="sender">Боб</span><p>Я за. О котрій збираємось?</p><time>18:05</time></li>
+      <li class="msg out"><p>Пропоную о 12:00 біля фонтану.</p><time>18:07</time></li>
+      <li class="msg in"><span class="sender">Аліса</span><p>Підходить. Візьму термос з чаєм.</p><time>18:09</time></li>
+    </ol>
+
+    <form class="composer" data-composer>
+      <label class="visually-hidden" for="msg">Повідомлення</label>
+      <textarea id="msg" rows="2" placeholder="Ваше повідомлення"></textarea>
+      <div class="composer-foot">
+        <p class="sealed"><svg width="14" height="14" aria-hidden="true"><use href="#i-lock"/></svg>Шифрується на цьому пристрої</p>
+        <button class="btn btn-primary" type="submit">Надіслати</button>
+      </div>
+    </form>
+  </section>
+</div>
+
+<template id="tpl-in"><li class="msg in"><span class="sender" data-f="sender"></span><p data-f="text"></p><time data-f="time"></time></li></template>
+<template id="tpl-out"><li class="msg out"><p data-f="text"></p><span class="msg-meta"><time data-f="time"></time><span data-f="status"></span></span></li></template>
+<template id="tpl-system"><li class="note" data-f="text"></li></template>
+<script src="../shared/data.js"></script>
+<script src="../shared/mock.js"></script>
+</body>
+</html>

@@ -46,14 +46,23 @@ export const PublicUser = z.object({ id: z.string(), phone: z.string(), displayN
 export type PublicUser = z.infer<typeof PublicUser>;
 
 // ---- WebSocket frames ----
+/** Largest group, including the sender. A group message fans out to at most this many - 1 recipients. */
+export const MAX_GROUP_MEMBERS = 50;
+export type BatchResult = { to: string; id?: string; error?: string };
 export const ClientFrame = z.discriminatedUnion("t", [
   z.object({ t: z.literal("send"), to: z.string().max(64), type: z.number().int(), body: z.string().min(1).max(65536), clientId: z.string().max(64) }),
   z.object({ t: z.literal("ack"), id: z.string().max(64) }),
+  z.object({
+    t: z.literal("send_batch"),
+    clientId: z.string().max(128),
+    items: z.array(z.object({ to: z.string().max(64), type: z.number().int(), body: z.string().min(1).max(65536) })).min(1).max(MAX_GROUP_MEMBERS),
+  }),
 ]);
 export type ClientFrame = z.infer<typeof ClientFrame>;
 export type ServerFrame =
   | { t: "ready" }
   | { t: "sent"; clientId: string; id: string }
+  | { t: "sent_batch"; clientId: string; results: BatchResult[] }
   | { t: "msg"; id: string; from: string; type: number; body: string; createdAt: string }
   | { t: "error"; clientId?: string; error: string };
 
