@@ -1,13 +1,14 @@
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { MAX_GROUP_MEMBERS } from "@port/shared";
 import { ApiError, errorText } from "../api.ts";
 import { lookupUser } from "./keysApi.ts";
 import type { GroupMember } from "./groups.ts";
 
 /** Phone-number input that resolves registered users and adds them to a list. */
-export function MemberPicker(props: { meId: string; existing: GroupMember[]; onAdd: (m: GroupMember) => void }) {
+export function MemberPicker(props: { meId: string; existing: GroupMember[]; label: string; onAdd: (m: GroupMember) => void }) {
   const [phone, setPhone] = useState("");
   const [error, setError] = useState("");
+  const id = useId();
 
   async function add(e: FormEvent) {
     e.preventDefault();
@@ -25,10 +26,11 @@ export function MemberPicker(props: { meId: string; existing: GroupMember[]; onA
   }
 
   return (
-    <form className="stack" onSubmit={add}>
-      <div className="row-input">
-        <input type="tel" placeholder="+380…" value={phone} onChange={(e) => setPhone(e.target.value)} aria-label="Номер учасника" />
-        <button disabled={!phone.trim()}>Додати</button>
+    <form className="picker" onSubmit={add}>
+      <label htmlFor={id}>{props.label}</label>
+      <div className="compose-row">
+        <input id={id} type="tel" inputMode="tel" placeholder="+380…" value={phone} onChange={(e) => setPhone(e.target.value)} />
+        <button className="btn btn-quiet" disabled={!phone.trim()}>Додати</button>
       </div>
       {error && <p className="error">{error}</p>}
     </form>

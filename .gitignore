@@ -6,3 +6,4 @@ dist/
 apps/server/src/generated/
 .superpowers/
 coverage/
+.hallmark/
