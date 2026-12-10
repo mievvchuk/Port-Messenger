@@ -1,0 +1,70 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id                    String   @id @default(cuid())
+  phone                 String   @unique
+  displayName           String?
+  passwordHash          String?
+  recoveryEmail         String?
+  recoveryEmailVerified Boolean  @default(false)
+  createdAt             DateTime @default(now())
+  sessions              Session[]
+}
+
+model Session {
+  id               String   @id @default(cuid())
+  tokenHash        String   @unique
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  twoFactorPending Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  expiresAt        DateTime
+}
+
+model VerificationCode {
+  id        String   @id @default(cuid())
+  target    String
+  purpose   String
+  codeHash  String
+  attempts  Int      @default(0)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([target, purpose])
+}
+
+model IdentityKey {
+  userId          String @id
+  registrationId  Int
+  identityKey     String
+  signedPreKeyId  Int
+  signedPreKey    String
+  signedPreKeySig String
+}
+
+model OneTimePreKey {
+  id        String @id @default(cuid())
+  userId    String
+  keyId     Int
+  publicKey String
+
+  @@unique([userId, keyId])
+}
+
+model Envelope {
+  id          String   @id @default(cuid())
+  senderId    String
+  recipientId String
+  type        Int
+  body        String
+  createdAt   DateTime @default(now())
+
+  @@index([recipientId])
+}
