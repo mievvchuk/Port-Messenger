@@ -42,8 +42,8 @@ export function DevicesSection(props: { myId: string }) {
             <div>
               <p className="device-name">{d.name}</p>
               <p className="muted small">
-                Додано {date(d.createdAt)}
-                {d.deviceId === session?.deviceId ? ". Цей пристрій" : d.lastSeenAt ? `. Був активний ${date(d.lastSeenAt)}` : ""}
+                {d.deviceId === session?.deviceId ? "Цей пристрій, додано " : "Додано "}{date(d.createdAt)}
+                {d.deviceId !== session?.deviceId && d.lastSeenAt && <><br />Був активний {date(d.lastSeenAt)}</>}
               </p>
             </div>
             {session && d.deviceId !== session.deviceId && (

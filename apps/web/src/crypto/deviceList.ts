@@ -4,7 +4,9 @@ import { b64ToBuf, bufToB64 } from "./encoding.ts";
 
 type AsyncCurve = { calculateSignature(priv: ArrayBuffer, msg: ArrayBuffer): Promise<ArrayBuffer>; verifySignature(pub: ArrayBuffer, msg: ArrayBuffer, sig: ArrayBuffer): Promise<boolean> };
 let curve: Promise<AsyncCurve> | undefined;
-const getCurve = () => (curve ??= libsignal().then((l) => l.Curve.async as unknown as AsyncCurve));
+/** Node gets the factory as the default export; Vite's CommonJS interop nests it one level deeper. */
+const factory = (typeof libsignal === "function" ? libsignal : (libsignal as unknown as { default: typeof libsignal }).default);
+const getCurve = () => (curve ??= factory().then((l) => l.Curve.async as unknown as AsyncCurve));
 
 const bytes = (l: DeviceList) => new TextEncoder().encode(canonicalDeviceList(l)).buffer as ArrayBuffer;
 

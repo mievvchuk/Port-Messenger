@@ -44,7 +44,7 @@ export function Messenger(props: { me: MeResponse; onLogout: () => void; onSetti
   const [linking, setLinking] = useState<DeviceSession>();
   const [linkRequest, setLinkRequest] = useState<{ req: LinkRequest; full: boolean }>();
   const [history, setHistory] = useState<[number, number]>();
-  const [deviceCount, setDeviceCount] = useState<number>();
+  const [deviceCount, setDeviceCount] = useState<{ chat: string; n: number }>();
   const reveals = useRef(new Map<string, { identityKey: string; nonceN: string }>());
   const revealWaiters = useRef(new Map<string, (r: { identityKey: string; nonceN: string }) => void>());
   const startRef = useRef<(s: DeviceSession) => Promise<void>>(undefined);
@@ -166,10 +166,9 @@ export function Messenger(props: { me: MeResponse; onLogout: () => void; onSetti
   }, [me.id]);
 
   useEffect(() => {
-    setDeviceCount(undefined);
     if (!engine || !active || active.startsWith("g:")) return;
-    void engine.directory.devicesOf(active).then((l) => setDeviceCount(l.length)).catch(() => {});
-  }, [engine, active]);
+    void engine.directory.devicesOf(active).then((l) => setDeviceCount({ chat: active, n: l.length })).catch(() => {});
+  }, [engine, active, messages.length]); // a device note arrives as a message, so recount then
 
   const waitReveal = (id: string) => new Promise<{ identityKey: string; nonceN: string }>((resolve) => {
     const ready = reveals.current.get(id);
@@ -292,7 +291,7 @@ export function Messenger(props: { me: MeResponse; onLogout: () => void; onSetti
           onRemoveMember={(id) => changeGroup((g) => ({ members: g.members.filter((m) => m.id !== id) }))}
           onRename={(name) => changeGroup(() => ({ name }))}
           onLeave={() => changeGroup((g) => ({ members: g.members.filter((m) => m.id !== me.id) }))}
-          deviceCount={deviceCount}
+          deviceCount={deviceCount && deviceCount.chat === active ? deviceCount.n : undefined}
         />
       ) : (
         <section className="chat chat-empty">
