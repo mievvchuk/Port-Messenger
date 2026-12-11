@@ -118,6 +118,8 @@ export function ChatView(props: {
           chat={props.chat} meId={props.meId} onClose={() => setDetails(false)}
           onAdd={props.onAddMembers} onRemove={props.onRemoveMember} onRename={props.onRename} onLeave={props.onLeave}
           deviceCount={props.deviceCount}
+          messageCount={props.messages.filter((m) => m.from !== "system").length}
+          onWrite={() => { setDetails(false); inputRef.current?.focus(); }}
         />
       )}
     </>
