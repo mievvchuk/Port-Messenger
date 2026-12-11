@@ -27,7 +27,7 @@ export class ChatSocket {
     ws.onmessage = (e) => this.onFrame(JSON.parse(String(e.data)) as ServerFrame);
     ws.onclose = (e) => {
       this.onStatus(false);
-      if (e.code === 4401) return this.onUnauthorized();
+      if (e.code === 4401 || e.code === 4409) return this.onUnauthorized(); // signed out, or this device was disconnected
       if (this.closed) return;
       const delay = Math.min(30_000, 1000 * 2 ** this.retry++);
       setTimeout(() => this.connect(), delay);

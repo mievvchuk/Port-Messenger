@@ -13,6 +13,8 @@ export function ChatView(props: {
   onBack: () => void; onAcknowledgeKeyChange: () => void;
   onAddMembers: (m: GroupMember[]) => void; onRemoveMember: (id: string) => void;
   onRename: (name: string) => void; onLeave: () => void;
+  /** How many devices the contact has (direct chats). */
+  deviceCount?: number;
 }) {
   const [text, setText] = useState("");
   const [details, setDetails] = useState(() => window.matchMedia(WIDE).matches);
@@ -114,6 +116,7 @@ export function ChatView(props: {
         <ChatDetails
           chat={props.chat} meId={props.meId} onClose={() => setDetails(false)}
           onAdd={props.onAddMembers} onRemove={props.onRemoveMember} onRename={props.onRename} onLeave={props.onLeave}
+          deviceCount={props.deviceCount}
         />
       )}
     </>

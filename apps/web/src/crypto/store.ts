@@ -11,7 +11,8 @@ const STORES = ["kv", "preKeys", "signedPreKeys", "sessions", "identities"] as c
  * through `onIdentityChange` so the UI can warn the user.
  */
 export class SignalStore implements StorageType {
-  onIdentityChange: (encodedAddress: string) => void = () => {};
+  /** Called when a known device (`userId.deviceId`) presents a different identity key. */
+  onIdentityChange: (userId: string, deviceId: number) => void = () => {};
 
   private static instances = new Map<string, Promise<SignalStore>>();
 
@@ -48,12 +49,21 @@ export class SignalStore implements StorageType {
 
   isTrustedIdentity = async (): Promise<boolean> => true;
 
+  /** Identity key last seen for one device. v0.2.0 stored it under the bare user id, which means device 1. */
+  async getIdentity(userId: string, deviceId: number): Promise<ArrayBuffer | undefined> {
+    const own: ArrayBuffer | undefined = await this.db.get("identities", `${userId}.${deviceId}`);
+    if (own || deviceId !== 1) return own;
+    return this.db.get("identities", userId);
+  }
+
   saveIdentity = async (encodedAddress: string, publicKey: ArrayBuffer): Promise<boolean> => {
-    const name = encodedAddress.split(".")[0];
-    const existing: ArrayBuffer | undefined = await this.db.get("identities", name);
-    await this.db.put("identities", publicKey, name);
+    const dot = encodedAddress.lastIndexOf(".");
+    const userId = encodedAddress.slice(0, dot);
+    const deviceId = Number(encodedAddress.slice(dot + 1));
+    const existing = await this.getIdentity(userId, deviceId);
+    await this.db.put("identities", publicKey, `${userId}.${deviceId}`);
     if (existing && !sameBytes(existing, publicKey)) {
-      this.onIdentityChange(name);
+      this.onIdentityChange(userId, deviceId);
       return true;
     }
     return false;

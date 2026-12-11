@@ -1,41 +1,30 @@
 import { expect, test } from "vitest";
-import type { Bundle, ClientFrame, KeysUpload, PreKey } from "@port/shared";
-import { SignalStore } from "../src/crypto/store.ts";
-import { MSG_RESET, SignalClient, type KeysApi } from "../src/crypto/signal.ts";
-import { LocalVault } from "../src/crypto/localVault.ts";
-import { createInbox, type MsgFrame } from "../src/chat/inbox.ts";
-
-const dir = new Map<string, { upload: KeysUpload; preKeys: PreKey[] }>();
-const apiFor = (id: string): KeysApi => ({
-  uploadKeys: async (k) => void dir.set(id, { upload: k, preKeys: [...k.preKeys] }),
-  uploadPreKeys: async (p) => void dir.get(id)!.preKeys.push(...p),
-  preKeyCount: async () => dir.get(id)?.preKeys.length ?? 0,
-  fetchBundle: async (t): Promise<Bundle> => {
-    const e = dir.get(t)!;
-    const preKey = e.preKeys.shift();
-    return { registrationId: e.upload.registrationId, identityKey: e.upload.identityKey, signedPreKey: e.upload.signedPreKey, ...(preKey ? { preKey } : {}) };
-  },
-});
+import { MSG_RESET } from "../src/crypto/signal.ts";
+import type { MsgFrame } from "../src/chat/inbox.ts";
+import { World } from "./world.ts";
 
 test("the same envelope delivered twice at once keeps the plaintext and sends no reset", async () => {
-  const tag = Date.now();
-  const alice = new SignalClient(await SignalStore.open(`in-alice-${tag}`), apiFor("alice"));
-  const bob = new SignalClient(await SignalStore.open(`in-bob-${tag}`), apiFor("bob"));
-  await alice.ensureKeys();
-  await bob.ensureKeys();
-  const vault = await LocalVault.open(`in-vault-${tag}`);
-  const sent: ClientFrame[] = [];
-  const inbox = createInbox({
-    lockName: `inbox-bob-${tag}`, myId: "bob", signal: bob, vault, send: (f) => sent.push(f),
-    ensureChat: async (id) => ({ id, name: id, phone: "", lastAt: 0 }),
-    activeChat: () => undefined, onChanged: () => {},
-  });
+  const w = new World();
+  const alice = await w.device("alice");
+  const bob = await w.device("bob");
+  const sent: string[] = [];
+  const route = w.route.bind(w);
+  w.route = (from, dev, f) => { sent.push(f.t === "send" ? `send:${f.type}` : f.t); route(from, dev, f); };
 
-  const enc = await alice.encryptFor("bob", "тільки раз");
-  const frame: MsgFrame = { t: "msg", id: "env-1", from: "alice", type: enc.type, body: enc.body, createdAt: new Date().toISOString() };
-  await Promise.all([inbox.handle(frame), inbox.handle(frame)]);
+  const enc = await alice.signal.encryptFor("bob", 1, "тільки раз");
+  const frame: MsgFrame = { t: "msg", id: "env-1", from: "alice", fromDevice: 1, type: enc.type, body: enc.body, createdAt: new Date().toISOString() };
+  await Promise.all([bob.inbox.handle(frame), bob.inbox.handle(frame)]);
 
-  expect((await vault.load("alice")).map((m) => m.text)).toEqual(["тільки раз"]);
-  expect(sent.some((f) => f.t === "send" && f.type === MSG_RESET)).toBe(false);
-  expect(sent.filter((f) => f.t === "ack")).toHaveLength(2);
+  expect((await bob.vault.load("alice")).map((m) => m.text)).toEqual(["тільки раз"]);
+  expect(sent).not.toContain(`send:${MSG_RESET}`);
+  expect(sent.filter((t) => t === "ack")).toHaveLength(2);
+});
+
+test("a message from a device that is not in the sender's signed list is dropped", async () => {
+  const w = new World();
+  const alice = await w.device("alice");
+  const bob = await w.device("bob");
+  const enc = await alice.signal.encryptFor("bob", 1, "від фальшивого пристрою");
+  await bob.inbox.handle({ t: "msg", id: "env-2", from: "alice", fromDevice: 7, type: enc.type, body: enc.body, createdAt: new Date().toISOString() });
+  expect(await bob.vault.load("alice")).toEqual([]);
 });
