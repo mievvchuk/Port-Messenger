@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { codeFrom, login, makeApp, newPhone, sidCookie } from "./helpers.ts";
+import { codeFrom, login, loginDevice, makeApp, newPhone, sidCookie } from "./helpers.ts";
 import { connect } from "./ws.ts";
 
 const { app, db, sms, email } = await makeApp({ authRateLimit: 1000 });
@@ -107,8 +107,7 @@ describe("rate limits on discovery and keys", () => {
 
 describe("websocket hardening", () => {
   async function user() {
-    const u = await login(app, sms);
-    return { ...u, id: (await me(u.cookie)).json().id as string };
+    return loginDevice(app, sms);
   }
 
   test("a frame sent immediately on open is not dropped", async () => {
@@ -116,7 +115,7 @@ describe("websocket hardening", () => {
     const b = await user();
     const c = connect(base, a.cookie);
     await c.open;
-    c.send({ t: "send", to: b.id, type: 1, body: "eA==", clientId: "early" });
+    c.send({ t: "send", to: b.id, device: 1, type: 1, body: "eA==", clientId: "early" });
     const frames = [await c.next(), await c.next()];
     expect(frames).toContainEqual(expect.objectContaining({ t: "sent", clientId: "early" }));
     c.ws.close();
@@ -146,6 +145,7 @@ describe("websocket hardening", () => {
 
   test("password reset closes sockets of the other sessions", async () => {
     const u = await withTwoFactor();
+    await app.inject({ method: "PUT", url: "/api/keys", headers: { cookie: u.cookie }, payload: keys(40) });
     const c = connect(base, u.cookie);
     await c.open; await c.next();
     const pending = await relogin(u.phone);
@@ -156,7 +156,6 @@ describe("websocket hardening", () => {
 
   test("a second browser waits to be linked instead of signing out the first", async () => {
     const a = await user();
-    await app.inject({ method: "PUT", url: "/api/keys", headers: { cookie: a.cookie }, payload: keys(1) });
     await db.verificationCode.deleteMany({ where: { target: a.phone } });
     const second = await login(app, sms, a.phone);
     const put = await app.inject({ method: "PUT", url: "/api/keys", headers: { cookie: second.cookie }, payload: keys(9) });
@@ -171,7 +170,7 @@ describe("websocket hardening", () => {
     const b = await user();
     const c = connect(base, a.cookie);
     await c.open; await c.next();
-    for (let i = 0; i < 35; i++) c.send({ t: "send", to: b.id, type: 1, body: "eA==", clientId: `f${i}` });
+    for (let i = 0; i < 35; i++) c.send({ t: "send", to: b.id, device: 1, type: 1, body: "eA==", clientId: `f${i}` });
     const frames = [];
     for (let i = 0; i < 35; i++) frames.push(await c.next());
     expect(frames).toContainEqual(expect.objectContaining({ t: "error", error: "rate_limited" }));
@@ -184,7 +183,7 @@ describe("websocket hardening", () => {
     await db.envelope.createMany({ data: Array.from({ length: 1000 }, () => ({ senderId: a.id, recipientId: b.id, type: 1, body: "eA==" })) });
     const c = connect(base, a.cookie);
     await c.open; await c.next();
-    c.send({ t: "send", to: b.id, type: 1, body: "eA==", clientId: "over" });
+    c.send({ t: "send", to: b.id, device: 1, type: 1, body: "eA==", clientId: "over" });
     expect(await c.next()).toEqual({ t: "error", clientId: "over", error: "recipient_full" });
     c.ws.close();
   });

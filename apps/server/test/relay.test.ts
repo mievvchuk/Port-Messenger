@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { connect as wsConnect } from "./ws.ts";
-import { login, makeApp } from "./helpers.ts";
+import { loginDevice, makeApp } from "./helpers.ts";
 
 const { app, db, sms } = await makeApp();
 let base = "";
@@ -13,9 +13,7 @@ afterAll(() => app.close());
 const connect = (cookie?: string) => wsConnect(base, cookie);
 
 async function user() {
-  const u = await login(app, sms);
-  const id = (await app.inject({ method: "GET", url: "/api/me", headers: { cookie: u.cookie } })).json().id as string;
-  return { ...u, id };
+  return loginDevice(app, sms);
 }
 
 describe("websocket relay", () => {
@@ -32,7 +30,7 @@ describe("websocket relay", () => {
     await Promise.all([a.open, b.open]);
     await a.next(); await b.next(); // "ready" frames
 
-    a.send({ t: "send", to: bob.id, type: 3, body: "Y2lwaGVy", clientId: "c1" });
+    a.send({ t: "send", to: bob.id, device: 1, type: 3, body: "Y2lwaGVy", clientId: "c1" });
     const sent = await a.next();
     expect(sent).toMatchObject({ t: "sent", clientId: "c1" });
     const got = await b.next();
@@ -50,7 +48,7 @@ describe("websocket relay", () => {
     const bob = await user();
     const a = connect(alice.cookie);
     await a.open; await a.next();
-    a.send({ t: "send", to: bob.id, type: 1, body: "b2ZmbGluZQ==", clientId: "c2" });
+    a.send({ t: "send", to: bob.id, device: 1, type: 1, body: "b2ZmbGluZQ==", clientId: "c2" });
     await a.next();
 
     const b = connect(bob.cookie);
@@ -64,7 +62,7 @@ describe("websocket relay", () => {
     const alice = await user();
     const a = connect(alice.cookie);
     await a.open; await a.next();
-    a.send({ t: "send", to: "nope", type: 1, body: "eA==", clientId: "c3" });
+    a.send({ t: "send", to: "nope", device: 1, type: 1, body: "eA==", clientId: "c3" });
     expect(await a.next()).toEqual({ t: "error", clientId: "c3", error: "unknown_recipient" });
     a.ws.close();
   });
