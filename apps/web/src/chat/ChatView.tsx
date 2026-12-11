@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { ChatMeta, StoredMessage } from "../crypto/localVault.ts";
-import { Icon } from "../ui/icons.tsx";
+import { Icon, initial, tone } from "../ui/icons.tsx";
 import { membersLabel, type GroupMember } from "./groups.ts";
 import { ChatDetails } from "./ChatDetails.tsx";
 
@@ -63,6 +63,7 @@ export function ChatView(props: {
           <button className="icon-btn back" type="button" onClick={props.onBack} aria-label="До списку чатів">
             <Icon name="back" size={22} />
           </button>
+          <span className={`avatar ${tone(props.chat.id)} ${group ? "avatar-group" : ""}`} aria-hidden="true">{initial(props.chat.name)}</span>
           <div className="chat-id">
             <h1>{props.chat.name}</h1>
             <p className="chat-sub">{sub}</p>

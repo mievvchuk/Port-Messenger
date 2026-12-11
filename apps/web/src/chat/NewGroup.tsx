@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Icon, initial } from "../ui/icons.tsx";
+import { Icon, initial, tone } from "../ui/icons.tsx";
 import type { GroupMember } from "./groups.ts";
 import { MemberPicker } from "./MemberPicker.tsx";
 
@@ -31,7 +31,7 @@ export function NewGroup(props: { meId: string; onCreate: (name: string, members
           <ul className="members">
             {members.map((m) => (
               <li key={m.id}>
-                <span className="avatar avatar-s" aria-hidden="true">{initial(m.name)}</span>
+                <span className={`avatar avatar-s ${tone(m.id)}`} aria-hidden="true">{initial(m.name)}</span>
                 <span className="member-name">{m.name}<span className="member-role">{m.phone}</span></span>
                 <button className="link" type="button" onClick={() => setMembers(members.filter((x) => x.id !== m.id))}>Прибрати</button>
               </li>

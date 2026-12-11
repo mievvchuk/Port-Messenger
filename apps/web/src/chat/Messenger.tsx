@@ -9,6 +9,7 @@ import { answerLink } from "../devices/linkFlow.ts";
 import { LinkScreen } from "../devices/LinkScreen.tsx";
 import { LinkPrompt } from "../devices/LinkPrompt.tsx";
 import { ChatSocket } from "./socket.ts";
+import { LogoMark } from "../ui/Logo.tsx";
 import { getUser, listMyDevices } from "./keysApi.ts";
 import { describeDevices } from "./devicesText.ts";
 import { createHistoryImporter, sendHistory } from "./history.ts";
@@ -271,7 +272,7 @@ export function Messenger(props: { me: MeResponse; onLogout: () => void; onSetti
       />
     );
   }
-  if (!engine) return <main className="center"><p className="muted">Готуємо ключі шифрування</p></main>;
+  if (!engine) return <main className="center splash"><LogoMark size={72} /><p className="muted">Готуємо ключі шифрування</p></main>;
 
   const activeChat = chats.find((c) => c.id === active);
   return (

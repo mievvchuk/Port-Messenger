@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { api, errorText } from "../api.ts";
+import { LogoMark } from "../ui/Logo.tsx";
 
 export function PhoneScreen({ onSent }: { onSent: (phone: string) => void }) {
   const [phone, setPhone] = useState("+380");
@@ -21,9 +22,12 @@ export function PhoneScreen({ onSent }: { onSent: (phone: string) => void }) {
   }
 
   return (
-    <form className="card" onSubmit={submit}>
-      <h1>Port Messenger</h1>
-      <p className="muted">Введіть номер телефону, і ми надішлемо код підтвердження.</p>
+    <form className="card welcome" onSubmit={submit}>
+      <div className="welcome-head">
+        <LogoMark size={88} />
+        <h1>Вітаємо у Port</h1>
+        <p className="muted">Повідомлення шифруються на ваших пристроях. Введіть номер телефону, і ми надішлемо код.</p>
+      </div>
       <input
         type="tel" autoFocus autoComplete="tel" value={phone}
         onChange={(e) => setPhone(e.target.value)} aria-label="Номер телефону"

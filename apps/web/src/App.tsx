@@ -8,6 +8,7 @@ import { Messenger } from "./chat/Messenger.tsx";
 import { PasswordScreen } from "./auth/PasswordScreen.tsx";
 import { ResetPasswordScreen } from "./auth/ResetPasswordScreen.tsx";
 import { SecuritySettings } from "./settings/SecuritySettings.tsx";
+import { LogoMark } from "./ui/Logo.tsx";
 
 type View =
   | { name: "loading" }
@@ -42,7 +43,7 @@ export function App() {
 
   switch (view.name) {
     case "loading":
-      return <main className="center"><p className="muted">Завантаження…</p></main>;
+      return <main className="center splash"><LogoMark size={72} /><p className="muted">Завантаження…</p></main>;
     case "phone":
       return <main className="center"><PhoneScreen onSent={(phone) => setView({ name: "code", phone })} /></main>;
     case "code":
