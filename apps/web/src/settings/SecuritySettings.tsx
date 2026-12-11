@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import type { MeResponse } from "@port/shared";
 import { api, errorText } from "../api.ts";
+import { DevicesSection } from "../devices/DevicesSection.tsx";
 
 type Mode = "idle" | "enable" | "change-email" | "disable";
 
@@ -118,6 +119,7 @@ export function SecuritySettings(props: { me: MeResponse; onChanged: (me: MeResp
             <button type="button" className="link" onClick={() => reset("idle")}>Скасувати</button>
           </form>
         )}
+        <DevicesSection myId={me.id} />
         <button type="button" className="link" onClick={props.onClose}>Повернутися до чатів</button>
       </section>
     </main>

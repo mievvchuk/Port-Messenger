@@ -1,11 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { MeResponse, ServerFrame } from "@port/shared";
-import { SignalStore } from "../crypto/store.ts";
-import { SignalClient } from "../crypto/signal.ts";
+import { MAX_DEVICES, type MeResponse, type ServerFrame } from "@port/shared";
+import type { SignalClient } from "../crypto/signal.ts";
+import type { DeviceDirectory } from "../crypto/directory.ts";
 import { LocalVault, type ChatMeta, type StoredMessage } from "../crypto/localVault.ts";
 import { errorText } from "../api.ts";
+import { openDevice, publishFirstList, resetToThisDevice, httpLinkApi, type DeviceSession } from "../devices/deviceSession.ts";
+import { answerLink } from "../devices/linkFlow.ts";
+import { LinkScreen } from "../devices/LinkScreen.tsx";
+import { LinkPrompt } from "../devices/LinkPrompt.tsx";
 import { ChatSocket } from "./socket.ts";
-import { getUser, httpKeysApi } from "./keysApi.ts";
+import { getUser, listMyDevices } from "./keysApi.ts";
+import { describeDevices } from "./devicesText.ts";
+import { createHistoryImporter, sendHistory } from "./history.ts";
 import { ChatList } from "./ChatList.tsx";
 import { ChatView } from "./ChatView.tsx";
 import { NewGroup } from "./NewGroup.tsx";
@@ -13,8 +19,11 @@ import { createInbox } from "./inbox.ts";
 import { createOutbox, type SendStatus } from "./outbox.ts";
 import { describeChange, groupChatId, isMember, type GroupMember, type GroupState } from "./groups.ts";
 
+type LinkRequest = Extract<ServerFrame, { t: "link_request" }>;
+
 interface Engine {
   signal: SignalClient;
+  directory: DeviceDirectory;
   vault: LocalVault;
   socket: ChatSocket;
   outbox: ReturnType<typeof createOutbox>;
@@ -32,6 +41,13 @@ export function Messenger(props: { me: MeResponse; onLogout: () => void; onSetti
   const [active, setActive] = useState<string>();
   const [creatingGroup, setCreatingGroup] = useState(false);
   const [messages, setMessages] = useState<StoredMessage[]>([]);
+  const [linking, setLinking] = useState<DeviceSession>();
+  const [linkRequest, setLinkRequest] = useState<{ req: LinkRequest; full: boolean }>();
+  const [history, setHistory] = useState<[number, number]>();
+  const [deviceCount, setDeviceCount] = useState<number>();
+  const reveals = useRef(new Map<string, { identityKey: string; nonceN: string }>());
+  const revealWaiters = useRef(new Map<string, (r: { identityKey: string; nonceN: string }) => void>());
+  const startRef = useRef<(s: DeviceSession) => Promise<void>>(undefined);
   const activeRef = useRef<string>(undefined);
   activeRef.current = active;
 
@@ -43,11 +59,11 @@ export function Messenger(props: { me: MeResponse; onLogout: () => void; onSetti
   useEffect(() => {
     let socket: ChatSocket | undefined;
     let cancelled = false;
-    (async () => {
-      const store = await SignalStore.open(`signal-${me.id}`);
+
+    /** Opens the chat side once this device is linked: vault, inbox, outbox and the socket. */
+    async function start(dev: DeviceSession) {
+      const { signal, directory } = dev;
       const vault = await LocalVault.open(`vault-${me.id}`);
-      const signal = new SignalClient(store, httpKeysApi);
-      await signal.ensureKeys();
       if (cancelled) return;
 
       const ensureChat = async (userId: string) => {
@@ -58,16 +74,33 @@ export function Messenger(props: { me: MeResponse; onLogout: () => void; onSetti
         await vault.upsertChat(chat);
         return chat;
       };
+      const note = (chatId: string, text: string) => vault.save({ id: crypto.randomUUID(), chatId, from: "system", at: Date.now(), text });
 
       signal.onIdentityChanged(async (userId) => {
+        if (userId === me.id) return;
         const chat = await vault.getChat(userId);
         if (chat) await vault.upsertChat({ ...chat, keyChanged: true });
-        await vault.save({
-          id: crypto.randomUUID(), chatId: userId, from: "system", at: Date.now(),
-          text: "Ключ безпеки співрозмовника змінився (новий пристрій або перевстановлення). Якщо ви цього не очікували, переконайтеся, що це справді він.",
-        });
+        await note(userId, "Ключ безпеки співрозмовника змінився (новий пристрій або перевстановлення). Якщо ви цього не очікували, переконайтеся, що це справді він.");
         await refreshChats(vault);
       });
+
+      dev.onVerdict = async (userId, v) => {
+        if (userId === me.id) return;
+        const chat = await vault.getChat(userId);
+        if (!chat) return;
+        if (v.kind === "reset") {
+          await vault.upsertChat({ ...chat, keyChanged: true });
+          await note(userId, `${chat.name}: усі попередні пристрої відключено, ключ безпеки змінився. Якщо ви цього не очікували, перевірте, що це справді ця людина.`);
+        } else if (v.kind === "rejected") {
+          await note(userId, `Список пристроїв ${chat.name} не пройшов перевірку підпису. Повідомлення з нових пристроїв не прийматимуться.`);
+        } else {
+          const text = describeDevices(chat.name, v);
+          if (!text) return;
+          await note(userId, text);
+        }
+        await refreshChats(vault);
+        await refreshMessages(vault, userId);
+      };
 
       const pending = new Map<string, StoredMessage>();
       const onStatus = async (msgId: string, status: SendStatus) => {
@@ -78,24 +111,52 @@ export function Messenger(props: { me: MeResponse; onLogout: () => void; onSetti
         await refreshMessages(vault, m.chatId);
       };
       const send = (f: Parameters<ChatSocket["send"]>[0]) => socket?.send(f);
-      const outbox = createOutbox({ signal, send, onStatus: (id, s) => void onStatus(id, s) });
+      const outbox = createOutbox({ signal, directory, myId: me.id, send, onStatus: (id, s) => void onStatus(id, s) });
+      const importer = createHistoryImporter(vault, (done, total) => setHistory(done < total ? [done, total] : undefined));
       const inbox = createInbox({
-        lockName: `inbox-${me.id}`, myId: me.id, signal, vault, send, ensureChat,
+        lockName: `inbox-${me.id}`, myId: me.id, signal, directory, vault, send, ensureChat,
         activeChat: () => activeRef.current,
         onChanged: (chatId) => {
           void refreshChats(vault);
           void refreshMessages(vault, chatId);
         },
+        onHistory: async (part, total, data, fromDevice) => {
+          if (await importer.add(part, total, data, fromDevice)) {
+            setHistory(undefined);
+            await refreshChats(vault);
+          }
+        },
       });
 
       const onFrame = (f: ServerFrame) => {
         if (f.t === "msg") void inbox.handle(f);
-        else if (f.t === "ready") void signal.ensureKeys().catch(() => {}); // top up one-time prekeys
-        else outbox.handleFrame(f);
+        else if (f.t === "ready") void signal.ensureKeys(dev.name).catch(() => {}); // top up one-time prekeys
+        else if (f.t === "link_request") {
+          void directory.devicesOf(me.id).then((list) => setLinkRequest({ req: f, full: list.length >= MAX_DEVICES }));
+        } else if (f.t === "link_reveal") {
+          const r = { identityKey: f.identityKey, nonceN: f.nonceN };
+          const waiter = revealWaiters.current.get(f.id);
+          if (waiter) waiter(r);
+          else reveals.current.set(f.id, r);
+        } else if (f.t === "devices_changed") {
+          void directory.devicesOf(me.id, { refresh: true }).then((list) => {
+            if (!list.some((d) => d.deviceId === signal.deviceId)) props.onSessionLost();
+          });
+        } else outbox.handleFrame(f);
       };
       socket = new ChatSocket(onFrame, setOnline, props.onSessionLost);
-      setEngine({ signal, vault, socket, outbox, pending });
+      setLinking(undefined);
+      setEngine({ signal, directory, vault, socket, outbox, pending });
       await refreshChats(vault);
+    }
+    startRef.current = (dev) => start(dev).catch((e) => setSetupError(errorText(e)));
+
+    (async () => {
+      const dev = await openDevice(me.id);
+      if (cancelled) return;
+      if (!dev.active) return setLinking(dev);
+      await publishFirstList(dev, me.id);
+      await start(dev);
     })().catch((e) => setSetupError(errorText(e)));
 
     return () => {
@@ -103,6 +164,18 @@ export function Messenger(props: { me: MeResponse; onLogout: () => void; onSetti
       socket?.close();
     };
   }, [me.id]);
+
+  useEffect(() => {
+    setDeviceCount(undefined);
+    if (!engine || !active || active.startsWith("g:")) return;
+    void engine.directory.devicesOf(active).then((l) => setDeviceCount(l.length)).catch(() => {});
+  }, [engine, active]);
+
+  const waitReveal = (id: string) => new Promise<{ identityKey: string; nonceN: string }>((resolve) => {
+    const ready = reveals.current.get(id);
+    if (ready) return resolve(ready);
+    revealWaiters.current.set(id, resolve);
+  });
 
   useEffect(() => {
     if (!engine || !active) {
@@ -133,7 +206,7 @@ export function Messenger(props: { me: MeResponse; onLogout: () => void; onSetti
     await engine.vault.save(msg);
     engine.pending.set(msg.id, msg);
     setMessages(await engine.vault.load(active));
-    if (chat.group) await engine.outbox.sendGroup(chat.group, me.id, { k: "gtext", g: chat.group.id, text }, msg.id);
+    if (chat.group) await engine.outbox.sendGroup(chat.group, { k: "gtext", g: chat.group.id, text }, msg.id);
     else await engine.outbox.sendDirect(active, { k: "text", text }, msg.id);
     await touch(active);
   }
@@ -152,7 +225,7 @@ export function Messenger(props: { me: MeResponse; onLogout: () => void; onSetti
       ...next,
       members: [...next.members, ...(before?.members ?? []).filter((m) => !isMember(next, m.id))],
     };
-    await engine.outbox.sendGroup(audience, me.id, { k: "gupdate", group: next }, crypto.randomUUID());
+    await engine.outbox.sendGroup(audience, { k: "gupdate", group: next }, crypto.randomUUID());
     await touch(chatId);
   }
 
@@ -190,6 +263,15 @@ export function Messenger(props: { me: MeResponse; onLogout: () => void; onSetti
   }
 
   if (setupError) return <main className="center"><p className="error">{setupError}</p></main>;
+  if (linking) {
+    return (
+      <LinkScreen
+        identityKey={linking.identityKey} onLogout={props.onLogout}
+        onLinked={() => { setHistory([0, 1]); void startRef.current?.(linking); }}
+        onReset={async () => { await resetToThisDevice(linking); await startRef.current?.(linking); }}
+      />
+    );
+  }
   if (!engine) return <main className="center"><p className="muted">Готуємо ключі шифрування</p></main>;
 
   const activeChat = chats.find((c) => c.id === active);
@@ -210,12 +292,30 @@ export function Messenger(props: { me: MeResponse; onLogout: () => void; onSetti
           onRemoveMember={(id) => changeGroup((g) => ({ members: g.members.filter((m) => m.id !== id) }))}
           onRename={(name) => changeGroup(() => ({ name }))}
           onLeave={() => changeGroup((g) => ({ members: g.members.filter((m) => m.id !== me.id) }))}
+          deviceCount={deviceCount}
         />
       ) : (
         <section className="chat chat-empty">
           <h2>Оберіть розмову</h2>
           <p>Або натисніть «Написати» і введіть номер. Усе, що ви напишете, шифрується ще на вашому пристрої.</p>
         </section>
+      )}
+      {history && <p className="sync" role="status">Переносимо історію: {history[0]} з {history[1]}</p>}
+      {linkRequest && (
+        <LinkPrompt
+          key={linkRequest.req.id} name={linkRequest.req.name} full={linkRequest.full}
+          answer={() => answerLink(httpLinkApi, linkRequest.req, waitReveal,
+            async (id) => (await listMyDevices()).find((d) => d.deviceId === id)?.identityKey)}
+          onLink={async (identityKey, onProgress) => {
+            const { req } = linkRequest;
+            await engine.directory.publishOwn({ add: { deviceId: req.deviceId, identityKey, name: req.name, addedAt: Date.now() } });
+            if (!(await sendHistory(engine.vault, engine.outbox, me.id, req.deviceId, onProgress, 400, identityKey))) {
+              throw new Error("Пристрій підключено, але історію перенести не вдалося.");
+            }
+          }}
+          onReject={() => httpLinkApi.reject(linkRequest.req.id)}
+          onClose={() => setLinkRequest(undefined)}
+        />
       )}
     </div>
   );

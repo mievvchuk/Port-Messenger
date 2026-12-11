@@ -48,19 +48,29 @@ export function createHistoryImporter(vault: LocalVault, onProgress: (done: numb
   return { add };
 }
 
-/** Sends my history to one of my devices, part by part. Returns false if the server refused a part. */
+/**
+ * Sends my history to one of my devices, part by part. The server allows 30 frames per 10 s, so parts
+ * go out every 400 ms and a refused part is retried after the window. Returns false if a part keeps failing.
+ */
 export async function sendHistory(
   vault: LocalVault,
   outbox: Pick<ReturnType<typeof createOutbox>, "sendToDevice">,
   myId: string,
   deviceId: number,
   onProgress: (done: number, total: number) => void,
-  pauseMs = 100,
+  pauseMs = 400,
   identityKey?: string,
+  retryMs = 10_000,
 ): Promise<boolean> {
   const parts = await exportHistory(vault);
   for (let i = 0; i < parts.length; i++) {
-    if (!(await outbox.sendToDevice(myId, deviceId, { k: "history", part: i, total: parts.length, data: parts[i] }, identityKey))) return false;
+    const content = { k: "history" as const, part: i, total: parts.length, data: parts[i] };
+    let ok = false;
+    for (let attempt = 0; attempt < 3 && !ok; attempt++) {
+      if (attempt) await new Promise((r) => setTimeout(r, retryMs));
+      ok = await outbox.sendToDevice(myId, deviceId, content, identityKey);
+    }
+    if (!ok) return false;
     onProgress(i + 1, parts.length);
     if (pauseMs) await new Promise((r) => setTimeout(r, pauseMs));
   }

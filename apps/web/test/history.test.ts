@@ -59,6 +59,14 @@ describe("history transfer", () => {
     expect(await dst.load("bob")).toHaveLength(40);
   });
 
+  test("a refused part is sent again", async () => {
+    const src = await filled(2);
+    let calls = 0;
+    const flaky = { sendToDevice: async () => ++calls !== 1 };
+    expect(await sendHistory(src, flaky, "alice", 2, () => {}, 0, undefined, 1)).toBe(true);
+    expect(calls).toBe(2);
+  });
+
   test("history goes device to device over Signal", async () => {
     const w = new World();
     const [alice1] = await w.person("alice");

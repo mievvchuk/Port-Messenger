@@ -140,7 +140,7 @@ export async function relayRoutes(app: FastifyInstance, { db, allowedOrigins }: 
           if (!allowSend(limitKey, frame.items.length)) return reply({ t: "error", clientId: frame.clientId, error: "rate_limited" });
           return reply({ t: "sent_batch", clientId: frame.clientId, results: await deliverBatch(me, frame.items) });
         }
-        // Single send: only used for a session-reset request to one specific device.
+        // Single send to one specific device: session resets and history for a device I just linked.
         if (!allowSend(limitKey, 1)) return reply({ t: "error", clientId: frame.clientId, error: "rate_limited" });
         if (!(await activeDevices(frame.to)).includes(frame.device)) return reply({ t: "error", clientId: frame.clientId, error: "unknown_recipient" });
         const r = await deliver(me, frame.to, frame.device, frame.type, frame.body);
