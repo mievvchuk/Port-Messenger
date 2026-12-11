@@ -2,7 +2,8 @@ import { useState, type FormEvent } from "react";
 import type { MeResponse } from "@port/shared";
 import type { ChatMeta } from "../crypto/localVault.ts";
 import { ApiError, errorText } from "../api.ts";
-import { Icon, initial } from "../ui/icons.tsx";
+import { Icon, initial, tone } from "../ui/icons.tsx";
+import { Logo, LogoMark } from "../ui/Logo.tsx";
 import { lookupUser } from "./keysApi.ts";
 import { membersLabel } from "./groups.ts";
 
@@ -26,6 +27,7 @@ export function ChatList(props: {
   const [phone, setPhone] = useState("");
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<"all" | "unread" | "groups">("all");
 
   async function startChat(e: FormEvent) {
     e.preventDefault();
@@ -42,26 +44,47 @@ export function ChatList(props: {
   }
 
   const q = query.trim().toLowerCase();
-  const shown = q ? props.chats.filter((c) => c.name.toLowerCase().includes(q) || c.phone.includes(q)) : props.chats;
+  const shown = props.chats
+    .filter((c) => filter === "all" || (filter === "unread" ? !!c.unread : !!c.group))
+    .filter((c) => !q || c.name.toLowerCase().includes(q) || c.phone.includes(q));
+  const unreadTotal = props.chats.reduce((n, c) => n + (c.unread ?? 0), 0);
+  const meName = props.me.displayName ?? props.me.phone;
+  const toggleCompose = () => { setComposing(!composing); setError(""); };
 
   return (
+    <>
+    <nav className="rail" aria-label="Розділи">
+      <LogoMark size={40} />
+      <button className="rail-btn" type="button" aria-current="page" aria-label="Чати" title="Чати">
+        <Icon name="chats" />
+        {unreadTotal > 0 && <span className="rail-count" aria-label={`Непрочитаних: ${unreadTotal}`}>{unreadTotal > 9 ? "9+" : unreadTotal}</span>}
+      </button>
+      <span className="rail-gap" />
+      <button className="rail-btn" type="button" onClick={props.onSettings} aria-label="Безпека і налаштування" title="Безпека">
+        <Icon name="gear" />
+      </button>
+      <span className={`avatar avatar-s ${tone(props.me.id)}`} title={meName} aria-label={`Ви: ${meName}`} role="img">{initial(meName)}</span>
+      <button className="rail-btn" type="button" onClick={props.onLogout} aria-label="Вийти з акаунта" title="Вийти">
+        <Icon name="logout" />
+      </button>
+    </nav>
     <aside className="list" aria-label="Чати">
       <header className="list-head">
-        <span className="wordmark">Port</span>
-        <button className="icon-btn" type="button" onClick={props.onSettings} aria-label="Безпека і налаштування" title="Безпека">
+        <span className="list-logo"><Logo size={32} /></span>
+        <h1 className="list-title">Повідомлення</h1>
+        <button className="icon-btn list-only" type="button" onClick={props.onSettings} aria-label="Безпека і налаштування" title="Безпека">
           <Icon name="gear" />
         </button>
-        <button className="icon-btn" type="button" onClick={props.onLogout} aria-label="Вийти з акаунта" title="Вийти">
+        <button className="icon-btn list-only" type="button" onClick={props.onLogout} aria-label="Вийти з акаунта" title="Вийти">
           <Icon name="logout" />
         </button>
       </header>
 
       <div className="start">
-        <button className="btn btn-ink btn-big" type="button" aria-expanded={composing} aria-controls="compose"
-          onClick={() => { setComposing(!composing); setError(""); }}>
+        <button className="btn btn-ink btn-big" type="button" aria-expanded={composing} aria-controls="compose" onClick={toggleCompose}>
           Написати
         </button>
-        <button className="btn btn-quiet btn-big" type="button" onClick={props.onNewGroup}>
+        <button className="btn btn-big" type="button" onClick={props.onNewGroup}>
           <Icon name="people" size={18} />Нова група
         </button>
       </div>
@@ -86,6 +109,14 @@ export function ChatList(props: {
         </label>
       )}
 
+      {props.chats.length > 0 && (
+        <div className="segments" role="group" aria-label="Показати">
+          {([["all", "Усі"], ["unread", "Непрочитані"], ["groups", "Групи"]] as const).map(([k, label]) => (
+            <button key={k} type="button" className="segment" aria-pressed={filter === k} onClick={() => setFilter(k)}>{label}</button>
+          ))}
+        </div>
+      )}
+
       {!props.online && (
         <p className="offline" role="status">Під'єднуємося до сервера. Нові повідомлення підуть, щойно з'явиться зв'язок.</p>
       )}
@@ -100,7 +131,7 @@ export function ChatList(props: {
           {shown.map((c) => (
             <li key={c.id}>
               <button type="button" className="row" aria-current={c.id === props.activeId ? "true" : undefined} onClick={() => props.onOpen(c)}>
-                <span className={`avatar ${c.group ? "avatar-group" : ""}`} aria-hidden="true">{initial(c.name)}</span>
+                <span className={`avatar ${tone(c.id)} ${c.group ? "avatar-group" : ""}`} aria-hidden="true">{initial(c.name)}</span>
                 <span className="row-main">
                   <span className="row-name">{c.name}</span>
                   <span className="row-preview">{subtitle(c)}</span>
@@ -112,9 +143,10 @@ export function ChatList(props: {
               </button>
             </li>
           ))}
-          {shown.length === 0 && <li className="none">Нічого не знайдено.</li>}
+          {shown.length === 0 && <li className="none">{q ? "Нічого не знайдено." : filter === "unread" ? "Усе прочитано." : "Груп поки немає."}</li>}
         </ul>
       )}
     </aside>
+    </>
   );
 }

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { ChatMeta } from "../crypto/localVault.ts";
-import { Icon, initial } from "../ui/icons.tsx";
+import { Icon, initial, tone } from "../ui/icons.tsx";
 import type { GroupMember } from "./groups.ts";
 import { MemberPicker } from "./MemberPicker.tsx";
 
@@ -52,7 +52,7 @@ export function ChatDetails(props: {
             <ul className="members">
               {group.members.map((m) => (
                 <li key={m.id}>
-                  <span className="avatar avatar-s" aria-hidden="true">{initial(m.name)}</span>
+                  <span className={`avatar avatar-s ${tone(m.id)}`} aria-hidden="true">{initial(m.name)}</span>
                   <span className="member-name">
                     {m.id === props.meId ? "Ви" : m.name}
                     {m.id === group.createdBy && <span className="member-role">творець</span>}
