@@ -11,6 +11,7 @@ import { twoFactorRoutes } from "./auth/twoFactor.ts";
 import { keyRoutes } from "./keys/routes.ts";
 import { userRoutes } from "./users/routes.ts";
 import { relayRoutes } from "./messages/relay.ts";
+import { migrateLegacyDevices } from "./devices/migrate.ts";
 
 export interface AppDeps {
   db: Db;
@@ -33,6 +34,7 @@ export async function buildApp(input: Omit<AppDeps, "allowedOrigins"> & { allowe
     logger: false,
     trustProxy: typeof tp === "number" ? (_addr: string, hop: number) => hop < tp : tp,
   });
+  await migrateLegacyDevices(deps.db);
   app.decorate("hub", new SocketHub());
   registerErrorHandler(app);
   await app.register(cookie);

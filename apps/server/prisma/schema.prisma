@@ -26,6 +26,8 @@ model Session {
   userId           String
   user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   twoFactorPending Boolean  @default(false)
+  /** Set once this browser uploads its keys (PUT /api/keys). */
+  deviceId         Int?
   createdAt        DateTime @default(now())
   expiresAt        DateTime
 }
@@ -54,19 +56,64 @@ model IdentityKey {
 model OneTimePreKey {
   id        String @id @default(cuid())
   userId    String
+  deviceId  Int    @default(1)
   keyId     Int
   publicKey String
 
-  @@unique([userId, keyId])
+  @@unique([userId, deviceId, keyId])
 }
 
 model Envelope {
   id          String   @id @default(cuid())
   senderId    String
   recipientId String
+  senderDeviceId    Int @default(1)
+  recipientDeviceId Int @default(1)
   type        Int
   body        String
   createdAt   DateTime @default(now())
 
-  @@index([recipientId])
+  @@index([recipientId, recipientDeviceId])
+}
+
+/** One browser of an account, with its own Signal identity. Removed devices keep their row so ids are never reused. */
+model Device {
+  id              String    @id @default(cuid())
+  userId          String
+  deviceId        Int
+  name            String
+  registrationId  Int
+  identityKey     String
+  signedPreKeyId  Int
+  signedPreKey    String
+  signedPreKeySig String
+  active          Boolean   @default(false)
+  removedAt       DateTime?
+  createdAt       DateTime  @default(now())
+  lastSeenAt      DateTime?
+
+  @@unique([userId, deviceId])
+}
+
+/** The latest device list each account published, signed by one of its devices (opaque to the server). */
+model DeviceList {
+  userId  String @id
+  version Int
+  signed  String
+}
+
+/** A new device asking an existing one to vouch for it. */
+model LinkRequest {
+  id          String   @id @default(cuid())
+  userId      String
+  deviceId    Int
+  commitment  String
+  nonceO      String?
+  identityKey String?
+  nonceN      String?
+  state       String   @default("waiting")
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
 }
