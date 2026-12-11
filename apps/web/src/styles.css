@@ -68,7 +68,7 @@ body { height: 100dvh; }
 .logo-word { font-family: var(--font-display); font-weight: 600; font-size: var(--text-xl); letter-spacing: var(--tracking-display); color: var(--color-ink); }
 .welcome { gap: var(--space-lg); }
 .welcome-head { display: grid; justify-items: center; gap: var(--space-sm); text-align: center; }
-.welcome-head .logo-mark { margin-bottom: var(--space-xs); box-shadow: var(--shadow-card); border-radius: 26px; }
+.welcome-head .logo-mark { margin-bottom: var(--space-xs); }
 .welcome-head h1 { font-size: var(--text-3xl); }
 .welcome-head p { max-width: 40ch; }
 .splash { gap: var(--space-md); }
