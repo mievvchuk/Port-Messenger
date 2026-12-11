@@ -37,6 +37,7 @@ const keys = (identityByte: number) => ({
   identityKey: Buffer.alloc(33, identityByte).toString("base64"),
   signedPreKey: { keyId: 1, publicKey: Buffer.alloc(33, 2).toString("base64"), signature: Buffer.alloc(64, 3).toString("base64") },
   preKeys: [],
+  name: "Тест",
 });
 
 describe("brute-force protections", () => {
@@ -97,8 +98,8 @@ describe("rate limits on discovery and keys", () => {
   test("prekey bundle fetching is rate limited", async () => {
     const u = await login(app, sms);
     const statuses: number[] = [];
-    for (let i = 0; i < 62; i++) {
-      statuses.push((await app.inject({ method: "GET", url: `/api/keys/bundle/nobody`, headers: { cookie: u.cookie } })).statusCode);
+    for (let i = 0; i < 122; i++) {
+      statuses.push((await app.inject({ method: "GET", url: `/api/keys/bundle/nobody/1`, headers: { cookie: u.cookie } })).statusCode);
     }
     expect(statuses).toContain(429);
   });
@@ -153,21 +154,16 @@ describe("websocket hardening", () => {
     expect(await c.closed).toBe(4401);
   });
 
-  test("uploading a new identity key signs out the user's other sessions", async () => {
+  test("a second browser waits to be linked instead of signing out the first", async () => {
     const a = await user();
     await app.inject({ method: "PUT", url: "/api/keys", headers: { cookie: a.cookie }, payload: keys(1) });
-    const old = connect(base, a.cookie);
-    await old.open; await old.next();
-
     await db.verificationCode.deleteMany({ where: { target: a.phone } });
     const second = await login(app, sms, a.phone);
-    await app.inject({ method: "PUT", url: "/api/keys", headers: { cookie: second.cookie }, payload: keys(1) });
-    expect((await me(a.cookie)).statusCode).toBe(200); // same identity: nothing revoked
-
-    await app.inject({ method: "PUT", url: "/api/keys", headers: { cookie: second.cookie }, payload: keys(9) });
-    expect((await me(a.cookie)).statusCode).toBe(401);
-    expect((await me(second.cookie)).statusCode).toBe(200);
-    expect(await old.closed).toBe(4401);
+    const put = await app.inject({ method: "PUT", url: "/api/keys", headers: { cookie: second.cookie }, payload: keys(9) });
+    expect(put.json()).toMatchObject({ active: false });
+    expect((await me(a.cookie)).statusCode).toBe(200);
+    const ws = connect(base, second.cookie);
+    expect(await ws.closed).toBe(4409);
   });
 
   test("message flooding is rate limited per sender", async () => {

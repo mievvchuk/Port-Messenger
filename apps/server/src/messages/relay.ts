@@ -45,7 +45,7 @@ export async function relayRoutes(app: FastifyInstance, { db, allowedOrigins }: 
     if (!recipient) return { error: "unknown_recipient" };
     if ((await db.envelope.count({ where: { recipientId: to } })) >= MAX_PENDING_PER_RECIPIENT) return { error: "recipient_full" };
     const env = await db.envelope.create({ data: { senderId: from, recipientId: to, type, body } });
-    hub.push(to, toFrame(env));
+    hub.pushUser(to, toFrame(env));
     return { id: env.id };
   }
 
@@ -70,7 +70,7 @@ export async function relayRoutes(app: FastifyInstance, { db, allowedOrigins }: 
         socket.close(4401, "unauthorized");
         return null;
       }
-      hub.add(s.user.id, s.sessionId, socket);
+      hub.add(s.user.id, s.deviceId ?? 1, s.sessionId, socket);
       await db.envelope.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - ENVELOPE_TTL_MS) } } });
       const pending = await db.envelope.findMany({ where: { recipientId: s.user.id }, orderBy: { createdAt: "asc" } });
       for (const e of pending) reply(toFrame(e));

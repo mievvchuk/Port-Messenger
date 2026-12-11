@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Db } from "../db.ts";
 import type { User } from "../generated/prisma/client.ts";
-import { unauthorized } from "../http.ts";
+import { forbidden, unauthorized } from "../http.ts";
 import { sha256 } from "./codes.ts";
 
 export const SESSION_COOKIE = "sid";
@@ -39,7 +39,7 @@ export function setSessionCookie(reply: FastifyReply, token: string) {
   });
 }
 
-export type SessionInfo = { sessionId: string; user: User; twoFactorPending: boolean };
+export type SessionInfo = { sessionId: string; user: User; twoFactorPending: boolean; deviceId: number | null };
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -53,7 +53,7 @@ export async function loadSession(db: Db, req: FastifyRequest): Promise<SessionI
   if (!token) return null;
   const s = await db.session.findUnique({ where: { tokenHash: sha256(token) }, include: { user: true } });
   if (!s || s.expiresAt.getTime() < Date.now()) return null;
-  return { sessionId: s.id, user: s.user, twoFactorPending: s.twoFactorPending };
+  return { sessionId: s.id, user: s.user, twoFactorPending: s.twoFactorPending, deviceId: s.deviceId };
 }
 
 /** preHandler: requires a fully authenticated session (2FA passed if enabled). */
@@ -69,4 +69,12 @@ export const requirePending = (db: Db) => async (req: FastifyRequest) => {
   const s = await loadSession(db, req);
   if (!s || !s.twoFactorPending) throw unauthorized();
   req.session = s;
+};
+
+/** preHandler: requires a full session bound to an active (linked) device of the account. */
+export const requireDevice = (db: Db) => async (req: FastifyRequest) => {
+  await requireAuth(db)(req);
+  const { user, deviceId } = req.session!;
+  const ok = deviceId !== null && (await db.device.count({ where: { userId: user.id, deviceId, active: true, removedAt: null } })) === 1;
+  if (!ok) throw forbidden("device_not_linked");
 };
