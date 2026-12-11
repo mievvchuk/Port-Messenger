@@ -4,8 +4,11 @@ import type { AppDeps } from "../app.ts";
 import { HttpError, badRequest, parse } from "../http.ts";
 import { requireAuth, requireDevice } from "../auth/sessions.ts";
 import { removeDevices } from "./remove.ts";
+import { linkRoutes } from "./link.ts";
 
-export async function deviceRoutes(app: FastifyInstance, { db }: AppDeps) {
+export async function deviceRoutes(app: FastifyInstance, deps: AppDeps) {
+  const { db } = deps;
+  await linkRoutes(app, deps);
   const auth = requireAuth(db);
   const linked = requireDevice(db);
 
