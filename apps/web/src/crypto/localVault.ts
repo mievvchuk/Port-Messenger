@@ -60,8 +60,7 @@ export class LocalVault {
     return (await this.db.getKey("messages", id)) !== undefined;
   }
 
-  async load(chatId: string): Promise<StoredMessage[]> {
-    const rows: Row[] = await this.db.getAllFromIndex("messages", "chatId", chatId);
+  private async open(rows: Row[]): Promise<StoredMessage[]> {
     const out = await Promise.all(
       rows.map(async (r) => {
         const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: r.iv }, this.key, r.data);
@@ -69,6 +68,22 @@ export class LocalVault {
       }),
     );
     return out.sort((a, b) => a.at - b.at);
+  }
+
+  async load(chatId: string): Promise<StoredMessage[]> {
+    return this.open(await this.db.getAllFromIndex("messages", "chatId", chatId));
+  }
+
+  /** Every stored message, oldest first (for moving history to a new device). */
+  async allMessages(): Promise<StoredMessage[]> {
+    return this.open(await this.db.getAll("messages"));
+  }
+
+  /** Saves unless a message with this id exists; returns whether it was saved. */
+  async saveIfAbsent(m: StoredMessage): Promise<boolean> {
+    if (await this.has(m.id)) return false;
+    await this.save(m);
+    return true;
   }
 
   async upsertChat(c: ChatMeta): Promise<void> {
