@@ -88,6 +88,8 @@ model Device {
   signedPreKey    String
   signedPreKeySig String
   active          Boolean   @default(false)
+  /** sha256 of the device secret ("" for devices migrated from v0.2.0 until they ask for one). */
+  secretHash      String    @default("")
   removedAt       DateTime?
   createdAt       DateTime  @default(now())
   lastSeenAt      DateTime?

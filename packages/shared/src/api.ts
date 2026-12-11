@@ -33,6 +33,8 @@ export const KeysUpload = z.object({
   preKeys: z.array(PreKey).max(200),
   /** Human-readable device name, e.g. "Chrome на Windows". */
   name: z.string().trim().min(1).max(64),
+  /** After logging out and back in, proves this browser is the device it was before. */
+  device: z.object({ deviceId: z.number().int().positive(), secret: B64 }).optional(),
 });
 export type KeysUpload = z.infer<typeof KeysUpload>;
 export const PreKeysUpload = z.object({ preKeys: z.array(PreKey).min(1).max(200) });
@@ -43,7 +45,8 @@ export const Bundle = z.object({
   preKey: PreKey.optional(),
 });
 export type Bundle = z.infer<typeof Bundle>;
-export type KeysUploadResponse = { deviceId: number; active: boolean };
+/** `secret` is returned once, when the device is created; the browser keeps it to rebind after a re-login. */
+export type KeysUploadResponse = { deviceId: number; active: boolean; secret?: string };
 
 // ---- Devices ----
 export const MAX_DEVICES = 5;

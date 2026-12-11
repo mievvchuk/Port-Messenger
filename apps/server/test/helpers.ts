@@ -13,10 +13,12 @@ export async function makeApp(opts: { authRateLimit?: number } = {}) {
 type App = Awaited<ReturnType<typeof makeApp>>["app"];
 
 let counter = 0;
+/** Differs between test files running in parallel against the same database. */
+const RUN = process.pid + Date.now();
 /** Unique valid Ukrainian mobile number per call. */
 export function newPhone(): string {
   counter += 1;
-  return `+38067${String(Date.now() % 100000).padStart(5, "0")}${String(counter).padStart(2, "0")}`;
+  return `+38067${String(RUN % 1000).padStart(3, "0")}${String(counter).padStart(4, "0")}`;
 }
 
 export function sidCookie(res: { cookies: { name: string; value: string }[] }): string {

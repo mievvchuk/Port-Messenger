@@ -4,6 +4,8 @@ import type { AppDeps } from "../app.ts";
 import { HttpError, bySession, parse } from "../http.ts";
 import { requireAuth, requireDevice } from "../auth/sessions.ts";
 import { removeDevices } from "../devices/remove.ts";
+import { randomBytes } from "node:crypto";
+import { sha256 } from "../auth/codes.ts";
 
 export async function keyRoutes(app: FastifyInstance, { db }: AppDeps) {
   const auth = requireAuth(db);
@@ -27,6 +29,17 @@ export async function keyRoutes(app: FastifyInstance, { db }: AppDeps) {
       signedPreKeySig: k.signedPreKey.signature,
     };
 
+    if (deviceId === null && k.device) {
+      // Re-login in a browser that already is a device: rebind only with that device's secret.
+      const d = await db.device.findUnique({ where: { userId_deviceId: { userId, deviceId: k.device.deviceId } } });
+      if (!d || d.removedAt || !d.secretHash || d.secretHash !== sha256(k.device.secret) || d.identityKey !== k.identityKey) {
+        throw new HttpError(400, "bad_device_secret");
+      }
+      deviceId = d.deviceId;
+      await db.session.update({ where: { id: sessionId }, data: { deviceId } });
+    }
+
+    let secret: string | undefined;
     const current = deviceId === null ? null : await db.device.findUnique({ where: { userId_deviceId: { userId, deviceId } } });
     if (current && !current.removedAt && current.identityKey !== k.identityKey) {
       // Same browser session, fresh identity (local storage was wiped): that is a new device.
@@ -37,7 +50,8 @@ export async function keyRoutes(app: FastifyInstance, { db }: AppDeps) {
       const otherActive = await db.device.count({ where: { userId, active: true, removedAt: null } });
       const top = await db.device.aggregate({ where: { userId }, _max: { deviceId: true } });
       deviceId = (top._max.deviceId ?? 0) + 1;
-      await db.device.create({ data: { userId, deviceId, ...keys, active: otherActive === 0 } });
+      secret = randomBytes(32).toString("base64");
+      await db.device.create({ data: { userId, deviceId, ...keys, secretHash: sha256(secret), active: otherActive === 0 } });
       await db.session.update({ where: { id: sessionId }, data: { deviceId } });
     } else {
       await db.device.update({ where: { id: current.id }, data: keys });
@@ -48,7 +62,7 @@ export async function keyRoutes(app: FastifyInstance, { db }: AppDeps) {
       db.oneTimePreKey.createMany({ data: k.preKeys.map((p) => ({ userId, deviceId: deviceId!, keyId: p.keyId, publicKey: p.publicKey })) }),
     ]);
     const device = await db.device.findUniqueOrThrow({ where: { userId_deviceId: { userId, deviceId: deviceId! } } });
-    return { deviceId: device.deviceId, active: device.active };
+    return { deviceId: device.deviceId, active: device.active, ...(secret ? { secret } : {}) };
   });
 
   const myDevice = (req: { session?: { user: { id: string }; deviceId: number | null } }) => {

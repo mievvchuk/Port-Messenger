@@ -5,6 +5,8 @@ import { HttpError, badRequest, parse } from "../http.ts";
 import { requireAuth, requireDevice } from "../auth/sessions.ts";
 import { removeDevices } from "./remove.ts";
 import { linkRoutes } from "./link.ts";
+import { randomBytes } from "node:crypto";
+import { sha256 } from "../auth/codes.ts";
 
 export async function deviceRoutes(app: FastifyInstance, deps: AppDeps) {
   const { db } = deps;
@@ -18,6 +20,15 @@ export async function deviceRoutes(app: FastifyInstance, deps: AppDeps) {
     const active = !!mine && mine.active && !mine.removedAt;
     const otherActive = await db.device.count({ where: { userId: user.id, active: true, removedAt: null, ...(deviceId === null ? {} : { deviceId: { not: deviceId } }) } });
     return { deviceId: mine && !mine.removedAt ? mine.deviceId : null, active, otherActive };
+  });
+
+  /** Gives a device migrated from v0.2.0 (which never got a secret) its secret, exactly once. */
+  app.post("/api/devices/secret", { preHandler: linked }, async (req) => {
+    const { user, deviceId } = req.session!;
+    const secret = randomBytes(32).toString("base64");
+    const { count } = await db.device.updateMany({ where: { userId: user.id, deviceId: deviceId!, secretHash: "" }, data: { secretHash: sha256(secret) } });
+    if (count !== 1) throw new HttpError(409, "has_secret");
+    return { secret };
   });
 
   app.get("/api/devices", { preHandler: linked }, async (req): Promise<DeviceInfo[]> => {

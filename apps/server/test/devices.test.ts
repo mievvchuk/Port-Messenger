@@ -1,8 +1,8 @@
 import { afterAll, describe, expect, test } from "vitest";
-import { deviceKeys, loginDevice, makeApp, newPhone, publishList, signedList } from "./helpers.ts";
+import { deviceKeys, login, loginDevice, makeApp, newPhone, publishList, signedList } from "./helpers.ts";
 import { migrateLegacyDevices } from "../src/devices/migrate.ts";
 
-const { app, db, sms } = await makeApp();
+const { app, db, sms } = await makeApp({ authRateLimit: 1000 });
 afterAll(() => app.close());
 
 const get = (url: string, cookie: string) => app.inject({ method: "GET", url, headers: { cookie } });
@@ -52,7 +52,7 @@ describe("devices", () => {
   test("a wiped browser that uploads a new identity becomes a new device", async () => {
     const d1 = await loginDevice(app, sms);
     const again = await app.inject({ method: "PUT", url: "/api/keys", headers: { cookie: d1.cookie }, payload: deviceKeys([7]) });
-    expect(again.json()).toEqual({ deviceId: 2, active: true });
+    expect(again.json()).toMatchObject({ deviceId: 2, active: true });
     expect((await get("/api/me", d1.cookie)).statusCode).toBe(200);
   });
 
@@ -129,5 +129,43 @@ describe("devices", () => {
     expect((await get("/api/keys/count", d1.cookie)).json().count).toBe(2);
     expect((await get("/api/keys/count", d2.cookie)).json().count).toBe(1);
     expect((await get(`/api/keys/bundle/${d1.id}/9`, bob.cookie)).statusCode).toBe(404);
+  });
+});
+
+describe("device secret", () => {
+  const put = (cookie: string, payload: object) => app.inject({ method: "PUT", url: "/api/keys", headers: { cookie }, payload });
+
+  test("a browser that logs out and back in rebinds to its device with the secret", async () => {
+    const phone = newPhone();
+    const s = await login(app, sms, phone);
+    const keys = deviceKeys();
+    const first = (await put(s.cookie, keys)).json();
+    expect(first.secret).toBeTypeOf("string");
+    await app.inject({ method: "POST", url: "/api/auth/logout", headers: { cookie: s.cookie } });
+
+    await db.verificationCode.deleteMany({ where: { target: phone } });
+    const again = await login(app, sms, phone);
+    const r = await put(again.cookie, { ...keys, device: { deviceId: first.deviceId, secret: first.secret } });
+    expect(r.json()).toEqual({ deviceId: first.deviceId, active: true });
+  });
+
+  test("a wrong secret is refused", async () => {
+    const phone = newPhone();
+    const s = await login(app, sms, phone);
+    const keys = deviceKeys();
+    const first = (await put(s.cookie, keys)).json();
+    await db.verificationCode.deleteMany({ where: { target: phone } });
+    const again = await login(app, sms, phone);
+    const r = await put(again.cookie, { ...keys, device: { deviceId: first.deviceId, secret: Buffer.alloc(32, 1).toString("base64") } });
+    expect(r.statusCode).toBe(400);
+    expect(r.json().error).toBe("bad_device_secret");
+  });
+
+  test("a migrated device without a secret can get one once", async () => {
+    const d = await loginDevice(app, sms);
+    await db.device.updateMany({ where: { userId: d.id }, data: { secretHash: "" } });
+    const r = await app.inject({ method: "POST", url: "/api/devices/secret", headers: { cookie: d.cookie } });
+    expect(r.json().secret).toBeTypeOf("string");
+    expect((await app.inject({ method: "POST", url: "/api/devices/secret", headers: { cookie: d.cookie } })).statusCode).toBe(409);
   });
 });
