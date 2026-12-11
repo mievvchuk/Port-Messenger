@@ -8,6 +8,7 @@ import { MemberPicker } from "./MemberPicker.tsx";
 export function ChatDetails(props: {
   chat: ChatMeta; meId: string; onClose: () => void;
   onAdd: (m: GroupMember[]) => void; onRemove: (id: string) => void; onRename: (name: string) => void; onLeave: () => void;
+  deviceCount?: number;
 }) {
   const group = props.chat.left ? undefined : props.chat.group;
   const [name, setName] = useState(group?.name ?? "");
@@ -32,6 +33,7 @@ export function ChatDetails(props: {
         <section className="details-block">
           <h3>Телефон</h3>
           <p>{props.chat.phone}</p>
+          {props.deviceCount !== undefined && <p className="muted small">Пристроїв: {props.deviceCount}</p>}
         </section>
       )}
 
