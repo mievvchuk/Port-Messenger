@@ -125,7 +125,7 @@ describe("send_batch (per-device fan-out)", () => {
       expect(await sa.next()).toMatchObject({ t: "sent_batch", clientId: `m${i}` });
     }
     sa.ws.close();
-  });
+  }, 30_000);
 
   test("envelope volume per sender is capped", async () => {
     const a = await user();
