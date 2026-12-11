@@ -1,12 +1,9 @@
-/** The Port mark: a simple anchor (a port is a safe harbour) on a sage tile. */
+/** The Port mark: an open ring with a dot in the middle, in sage. */
 export function LogoMark({ size = 40 }: { size?: number }) {
   return (
     <svg className="logo-mark" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
-      <rect width="64" height="64" rx="18" fill="var(--color-accent)" />
-      <g fill="none" stroke="var(--color-accent-ink)" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="32" cy="15.5" r="4.5" />
-        <path d="M32 20v29M24 27.5h16M15 37.5c1.6 7.6 8.5 12.5 17 12.5s15.4-4.9 17-12.5M11.5 41l3.5-3.5 3.5 3.5M45.5 41l3.5-3.5 3.5 3.5" />
-      </g>
+      <path d="M41.7 6.8A27 27 0 1 1 22.3 6.8" fill="none" stroke="var(--color-accent)" strokeWidth="8" strokeLinecap="round" />
+      <circle cx="32" cy="32" r="6.3" fill="var(--color-accent)" />
     </svg>
   );
 }
